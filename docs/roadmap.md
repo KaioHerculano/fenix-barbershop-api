@@ -1,5 +1,8 @@
 # Roadmap
 
+!!! tip "Acompanhamento em Plans"
+    O planejamento detalhado e o status das entregas agora ficam organizados na aba [Plans](plans/index.md), divididos em **Completed** (`plans/completed/`), **In Progress** (`plans/in_progress/`) e **Backlog** (`plans/backlog/`).
+
 Esta pagina registra itens previstos ou provaveis. Ela nao representa funcionalidades prontas.
 
 ## Curto prazo
