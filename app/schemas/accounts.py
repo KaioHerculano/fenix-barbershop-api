@@ -12,6 +12,7 @@ from accounts.serializers import (
     UserMeSerializer,
     UserMeUpdateSerializer,
 )
+from app.schemas.errors import error_response
 
 token_obtain_pair_schema = extend_schema(
     tags=["Autenticação"],
@@ -26,7 +27,7 @@ token_obtain_pair_schema = extend_schema(
                 "access": {"type": "string"},
             },
         },
-        401: {"type": "object", "description": "Credenciais invalidas."},
+        401: error_response("Credenciais invalidas."),
     },
     examples=[
         OpenApiExample(
@@ -47,7 +48,7 @@ token_refresh_schema = extend_schema(
             "type": "object",
             "properties": {"access": {"type": "string"}},
         },
-        401: {"type": "object", "description": "Refresh token invalido ou expirado."},
+        401: error_response("Refresh token invalido ou expirado."),
     },
     examples=[
         OpenApiExample(
@@ -65,10 +66,8 @@ owner_registration_schema = extend_schema(
     request=OwnerRegistrationSerializer,
     responses={
         201: {"type": "object", "properties": {"message": {"type": "string"}}},
-        400: {
-            "type": "object",
-            "description": "Erros de validacao, como e-mail ou slug duplicados.",
-        },
+        400: error_response("Erros de validacao nos dados enviados."),
+        409: error_response("E-mail ou slug da empresa ja em uso."),
     },
     examples=[
         OpenApiExample(
@@ -92,10 +91,8 @@ customer_registration_schema = extend_schema(
     request=CustomerRegistrationSerializer,
     responses={
         201: {"type": "object", "properties": {"message": {"type": "string"}}},
-        400: {
-            "type": "object",
-            "description": "Erros de validacao, como e-mail duplicado ou senhas divergentes.",
-        },
+        400: error_response("Erros de validacao, como senhas divergentes."),
+        409: error_response("E-mail ja em uso."),
     },
     examples=[
         OpenApiExample(
@@ -120,7 +117,8 @@ user_me_schema = extend_schema(
     request=UserMeUpdateSerializer,
     responses={
         200: UserMeSerializer,
-        400: {"type": "object", "description": "Erros de validacao na atualizacao."},
+        400: error_response("Erros de validacao na atualizacao."),
+        401: error_response("Usuario nao autenticado."),
     },
 )
 
@@ -131,7 +129,7 @@ password_reset_request_schema = extend_schema(
     request=PasswordResetRequestSerializer,
     responses={
         200: {"type": "object", "properties": {"message": {"type": "string"}}},
-        400: {"type": "object", "description": "E-mail invalido."},
+        400: error_response("E-mail invalido."),
     },
     examples=[
         OpenApiExample(
@@ -149,10 +147,7 @@ password_reset_confirm_schema = extend_schema(
     request=PasswordResetConfirmSerializer,
     responses={
         200: {"type": "object", "properties": {"message": {"type": "string"}}},
-        400: {
-            "type": "object",
-            "description": "Token invalido, expirado ou senhas divergentes.",
-        },
+        400: error_response("Token invalido, expirado ou senhas divergentes."),
     },
     examples=[
         OpenApiExample(

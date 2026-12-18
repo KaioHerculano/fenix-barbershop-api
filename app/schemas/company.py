@@ -1,5 +1,6 @@
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 
+from app.schemas.errors import error_response
 from company.serializers import (
     StaffInvitationAcceptResponseSerializer,
     StaffInvitationAcceptSerializer,
@@ -33,7 +34,12 @@ staff_invitation_create_schema = extend_schema(
     ),
     parameters=[company_slug_parameter],
     request=StaffInvitationCreateSerializer,
-    responses={201: StaffInvitationSerializer, 400: None, 403: None, 404: None},
+    responses={
+        201: StaffInvitationSerializer,
+        400: error_response("Dados invalidos para o convite."),
+        403: error_response("Usuario sem permissao para convidar barbeiros."),
+        404: error_response("Empresa nao encontrada."),
+    },
     examples=[
         OpenApiExample(
             "Convite",
@@ -52,7 +58,10 @@ staff_invitation_detail_schema = extend_schema(
     summary="Detalhar convite",
     description="Retorna dados publicos do convite identificado pelo token.",
     parameters=[token_parameter],
-    responses={200: StaffInvitationSerializer, 404: None},
+    responses={
+        200: StaffInvitationSerializer,
+        404: error_response("Convite nao encontrado."),
+    },
     auth=[],
 )
 
@@ -67,10 +76,10 @@ staff_invitation_accept_schema = extend_schema(
     request=StaffInvitationAcceptSerializer,
     responses={
         200: StaffInvitationAcceptResponseSerializer,
-        400: None,
-        401: None,
-        403: None,
-        404: None,
+        400: error_response("Convite invalido, expirado ou payload invalido."),
+        401: error_response("Autenticacao necessaria para aceitar o convite."),
+        403: error_response("Convite pertence a outro e-mail."),
+        404: error_response("Convite nao encontrado."),
     },
     examples=[
         OpenApiExample(

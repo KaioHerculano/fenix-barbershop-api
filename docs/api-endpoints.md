@@ -73,3 +73,23 @@ http://localhost:8000
 | `GET` | `/api/schema/` | Nao | OpenAPI JSON |
 | `GET` | `/api/docs/` | Nao | Swagger UI |
 | `GET` | `/api/redoc/` | Nao | Redoc |
+
+## Padrao de respostas de erro
+
+Erros da API seguem um envelope unico retornado pelo handler global:
+
+```json
+{
+  "error": {
+    "code": "validation_error",
+    "message": "Erro de validacao nos dados enviados.",
+    "details": {
+      "email": ["Este campo e obrigatorio."]
+    }
+  }
+}
+```
+
+- `code`: identificador curto da categoria do erro (`validation_error`, `not_found`, `permission_denied`, `conflict`, `internal_server_error`, etc.).
+- `message`: resumo legivel da falha sem exposicao de dados internos.
+- `details`: objeto com detalhes por campo ou `null` quando nao aplicavel.

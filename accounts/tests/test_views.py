@@ -181,3 +181,70 @@ class AccountAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_returns_jwt_tokens_for_valid_credentials(self):
+        user = self.fake.user()
+
+        response = self.client.post(
+            reverse("token_obtain_pair"),
+            {"email": user.email, "password": self.fake.password()},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+
+    def test_login_rejects_invalid_credentials_with_standard_error(self):
+        user = self.fake.user()
+
+        response = self.client.post(
+            reverse("token_obtain_pair"),
+            {"email": user.email, "password": "WrongPassword123!"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertIn("error", response.data)
+        self.assertEqual(response.data["error"]["code"], "no_active_account")
+
+    def test_login_rejects_inactive_user(self):
+        user = self.fake.user()
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            reverse("token_obtain_pair"),
+            {"email": user.email, "password": self.fake.password()},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertIn("error", response.data)
+
+    def test_token_refresh_returns_new_access_token(self):
+        user = self.fake.user()
+        login_response = self.client.post(
+            reverse("token_obtain_pair"),
+            {"email": user.email, "password": self.fake.password()},
+            format="json",
+        )
+
+        response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": login_response.data["refresh"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data)
+
+    def test_token_refresh_rejects_invalid_token_with_standard_error(self):
+        response = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": "invalid-refresh-token"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertIn("error", response.data)

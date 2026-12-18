@@ -1,5 +1,6 @@
 import json
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
 
 from django.test import TestCase
 
@@ -53,3 +54,44 @@ class ResendServiceTests(TestCase):
         )
 
         self.assertEqual(result["id"], "email-id")
+
+    @patch.dict("os.environ", {"RESEND_API_KEY": "secret"}, clear=True)
+    @patch("notifications.services.urlopen")
+    def test_send_email_handles_http_error_without_raising(self, urlopen_mock):
+        urlopen_mock.side_effect = HTTPError(
+            url="https://api.resend.com/emails",
+            code=502,
+            msg="Bad Gateway",
+            hdrs=None,
+            fp=None,
+        )
+
+        result = send_email(
+            {
+                "to": "user@example.com",
+                "subject": "Subject",
+                "html": "<p>Hello</p>",
+                "text": "Hello",
+            }
+        )
+
+        self.assertEqual(
+            result,
+            {"sent": False, "reason": "provider_error", "status": 502},
+        )
+
+    @patch.dict("os.environ", {"RESEND_API_KEY": "secret"}, clear=True)
+    @patch("notifications.services.urlopen")
+    def test_send_email_handles_network_error_without_raising(self, urlopen_mock):
+        urlopen_mock.side_effect = URLError("Connection timed out")
+
+        result = send_email(
+            {
+                "to": "user@example.com",
+                "subject": "Subject",
+                "html": "<p>Hello</p>",
+                "text": "Hello",
+            }
+        )
+
+        self.assertEqual(result, {"sent": False, "reason": "network_error"})
