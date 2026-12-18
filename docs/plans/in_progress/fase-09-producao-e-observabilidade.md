@@ -33,6 +33,28 @@
 
 ---
 
+## Estrategia de implementacao em branches e PRs pequenos
+
+A execucao dos itens pendentes desta fase sera conduzida de forma incremental, em branches curtas e Pull Requests (PRs) pequenos e focados, preservando integralmente o escopo tecnico ja aprovado.
+
+### Sequencia recomendada de branches
+
+1. `feat/phase09-tests-exceptions` — testes faltantes, handler global e schemas de erro;
+2. `feat/phase09-observability` — logging, healthcheck e rastreabilidade;
+3. `feat/phase09-production-hardening` — settings, seguranca e configuracao de producao;
+4. `feat/phase09-manual-deploy` — Docker/Compose, Gunicorn, backup, operacao e deploy manual no servidor caseiro;
+5. `docs/phase09-closeout` — runbook final, checklists e encerramento da fase.
+
+### Regras de execucao e integracao
+
+- **Encadeamento apos merge/revisao:** cada branch deve partir do estado atualizado da anterior somente apos revisao aprovada e merge na branch principal.
+- **Regra de bloqueio entre etapas:** nao iniciar a proxima branch antes de a anterior estar totalmente validada, revisada e integrada.
+- **Disciplina por PR:** cada branch deve ter PR proprio, commits convencionais (`feat`, `fix`, `test`, `docs`, `refactor`), testes especificos para o que foi alterado e documentacao atualizada quando aplicavel (incluindo validacao OpenAPI e MkDocs quando houver impacto).
+- **Portao de qualidade obrigatorio:** todas as entregas devem passar por `pre-commit`, verificacao de migracoes (`check-migrations`), cobertura minima de testes e checks do CI antes da integracao.
+- **Limite explicito de escopo:** **CD / deploy automatizado** continua fora de todas essas branches e permanece exclusivamente no backlog futuro.
+
+---
+
 ## Por que essa fase e necessaria
 
 O sistema agora ja tem:
@@ -387,6 +409,7 @@ A fase estara concluida quando:
 - o backend estiver configurado com hardening para producao (Gunicorn, Docker/Compose, variaveis seguras, PostgreSQL, Redis e Celery)
 - o procedimento de deploy manual em servidor caseiro — incluindo configuracao, proxy/HTTPS (se aplicavel), backup, atualizacao, reinicio, migracao e rollback manual — estiver documentado e validado
 - o sistema puder ser publicado e operado manualmente no servidor caseiro com seguranca basica
+- todas as entregas da sequencia de branches e PRs pequenos estiverem validadas e integradas em ordem, encerrando a fase em `docs/phase09-closeout`
 
 ---
 
