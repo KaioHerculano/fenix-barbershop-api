@@ -3,7 +3,7 @@
 !!! info "Status atual"
     - **Testes e CI:** base de testes por dominio ja implementada em todos os 8 apps com exigencia de cobertura >= 90% no `Makefile`, e pipeline de CI ativo em `.github/workflows/ci.yml` para PRs na `main` (lint, verificacao de migracoes, checks do Django, validacao OpenAPI e testes com cobertura).
     - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
-    - **Pendente:** configuracao de `LOGGING` no Django e logs nos fluxos criticos (`payments`, `scheduling`, tasks), `EXCEPTION_HANDLER` padronizado no DRF, hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), preparacao de Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
+    - **Pendente:** configuracao de `LOGGING` no Django e logs nos fluxos criticos (`payments`, `scheduling`, tasks), hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), preparacao de Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
 
 ## Escopo da fase
 
@@ -373,8 +373,8 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 
 ### Excecoes
 
-- [ ] padronizar respostas de erro
-- [ ] tratar excecoes sensiveis da API
+- [x] padronizar respostas de erro
+- [x] tratar excecoes sensiveis da API
 
 ### Producao
 
@@ -452,7 +452,7 @@ Apos concluir esta fase:
 - [x] validar agendamento, pagamento e fidelidade
 - [x] manter CI no GitHub (lint, migracoes, testes e cobertura)
 - [ ] configurar logs e observabilidade basica
-- [ ] padronizar tratamento de erros
+- [x] padronizar tratamento de erros
 - [ ] revisar settings de producao, Gunicorn e Docker/Compose
 - [ ] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro
 - [ ] documentar deploy manual (atualizacao, reinicio, migracao e rollback manual)

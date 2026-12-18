@@ -1,5 +1,6 @@
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 
+from app.schemas.errors import error_response
 from scheduling.serializers import (
     AppointmentCreateSerializer,
     AppointmentRescheduleSerializer,
@@ -51,7 +52,11 @@ availability_schema = extend_schema(
             description="ID do servico desejado.",
         ),
     ],
-    responses={200: AvailabilitySlotSerializer(many=True), 400: None, 404: None},
+    responses={
+        200: AvailabilitySlotSerializer(many=True),
+        400: error_response("Parametros de consulta invalidos."),
+        404: error_response("Empresa, barbeiro ou servico nao encontrado."),
+    },
     auth=[],
 )
 
@@ -61,7 +66,13 @@ appointment_create_list_schema = extend_schema(
     description="Lista agendamentos do usuario autenticado ou cria um novo agendamento confirmado.",
     parameters=[company_slug_parameter],
     request=AppointmentCreateSerializer,
-    responses={200: AppointmentSerializer(many=True), 201: AppointmentSerializer},
+    responses={
+        200: AppointmentSerializer(many=True),
+        201: AppointmentSerializer,
+        400: error_response("Dados invalidos ou conflito de horario."),
+        401: error_response("Usuario nao autenticado."),
+        404: error_response("Empresa, barbeiro ou servico nao encontrado."),
+    },
     examples=[
         OpenApiExample(
             "Criar agendamento",
@@ -82,7 +93,11 @@ appointment_detail_schema = extend_schema(
     summary="Detalhar meu agendamento",
     description="Retorna um agendamento do usuario autenticado.",
     parameters=[company_slug_parameter, appointment_id_parameter],
-    responses={200: AppointmentSerializer, 404: None},
+    responses={
+        200: AppointmentSerializer,
+        401: error_response("Usuario nao autenticado."),
+        404: error_response("Agendamento nao encontrado."),
+    },
 )
 
 appointment_cancel_schema = extend_schema(
@@ -90,7 +105,12 @@ appointment_cancel_schema = extend_schema(
     summary="Cancelar meu agendamento",
     description="Cancela um agendamento do usuario autenticado quando o status permite.",
     parameters=[company_slug_parameter, appointment_id_parameter],
-    responses={200: AppointmentSerializer, 400: None, 404: None},
+    responses={
+        200: AppointmentSerializer,
+        400: error_response("Cancelamento nao permitido para o status atual."),
+        401: error_response("Usuario nao autenticado."),
+        404: error_response("Agendamento nao encontrado."),
+    },
 )
 
 appointment_reschedule_schema = extend_schema(
@@ -99,7 +119,12 @@ appointment_reschedule_schema = extend_schema(
     description="Reagenda um compromisso aplicando as mesmas regras de disponibilidade.",
     parameters=[company_slug_parameter, appointment_id_parameter],
     request=AppointmentRescheduleSerializer,
-    responses={200: AppointmentSerializer, 400: None, 404: None},
+    responses={
+        200: AppointmentSerializer,
+        400: error_response("Reagendamento invalido ou horario indisponivel."),
+        401: error_response("Usuario nao autenticado."),
+        404: error_response("Agendamento nao encontrado."),
+    },
     examples=[
         OpenApiExample(
             "Reagendar",
@@ -120,5 +145,11 @@ appointment_complete_schema = extend_schema(
         "responsavel podem concluir. A conclusao dispara pontos de fidelidade uma unica vez."
     ),
     parameters=[company_slug_parameter, appointment_id_parameter],
-    responses={200: AppointmentSerializer, 400: None, 403: None, 404: None},
+    responses={
+        200: AppointmentSerializer,
+        400: error_response("Conclusao nao permitida para o status atual."),
+        401: error_response("Usuario nao autenticado."),
+        403: error_response("Usuario sem permissao para concluir o agendamento."),
+        404: error_response("Agendamento nao encontrado."),
+    },
 )

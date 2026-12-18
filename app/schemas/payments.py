@@ -1,5 +1,6 @@
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 
+from app.schemas.errors import error_response
 from payments.serializers import (
     PaymentCreateSerializer,
     PaymentSerializer,
@@ -32,7 +33,13 @@ payment_create_schema = extend_schema(
     ),
     parameters=[idempotency_key_header],
     request=PaymentCreateSerializer,
-    responses={201: PaymentSerializer, 200: PaymentSerializer, 400: None, 404: None},
+    responses={
+        201: PaymentSerializer,
+        200: PaymentSerializer,
+        400: error_response("Agendamento invalido ou pagamento nao permitido."),
+        401: error_response("Usuario nao autenticado."),
+        404: error_response("Agendamento nao encontrado."),
+    },
     examples=[
         OpenApiExample(
             "Pagamento",
@@ -47,7 +54,11 @@ payment_detail_schema = extend_schema(
     summary="Consultar pagamento",
     description="Retorna os dados de um pagamento do usuario autenticado.",
     parameters=[payment_id_parameter],
-    responses={200: PaymentSerializer, 404: None},
+    responses={
+        200: PaymentSerializer,
+        401: error_response("Usuario nao autenticado."),
+        404: error_response("Pagamento nao encontrado."),
+    },
 )
 
 payment_webhook_schema = extend_schema(
@@ -61,5 +72,9 @@ payment_webhook_schema = extend_schema(
     ),
     request=PaymentWebhookSerializer,
     auth=[],
-    responses={200: None, 400: None, 404: None},
+    responses={
+        200: None,
+        400: error_response("Payload ou assinatura de webhook invalida."),
+        404: error_response("Pagamento nao encontrado."),
+    },
 )

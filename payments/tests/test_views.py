@@ -2,7 +2,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from payments.models import Payment
+from payments.models import Payment, PaymentWebhookEvent
 from payments.services import create_payment_for_appointment
 from payments.tests.factories import FakeData
 from scheduling.models import Appointment
@@ -122,3 +122,48 @@ class PaymentAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(payment.status, Payment.Status.PAID)
         self.assertEqual(self.appointment.status, Appointment.Status.CONFIRMED)
+
+    def test_create_payment_rejects_cancelled_appointment_with_standard_error(self):
+        self.appointment.status = Appointment.Status.CANCELLED
+        self.appointment.save(update_fields=["status", "updated_at"])
+        self.client.force_authenticate(user=self.customer)
+
+        response = self.client.post(
+            reverse("payment-create"),
+            {"appointment_id": str(self.appointment.id)},
+            HTTP_IDEMPOTENCY_KEY="api-cancelled-key",
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["error"]["code"], "validation_error")
+
+    def test_repeated_public_webhook_is_idempotent(self):
+        payment, _ = create_payment_for_appointment(
+            self.customer,
+            self.appointment.id,
+            "api-webhook-repeat-key",
+        )
+        payload = {
+            "id": "api-event-repeat-1",
+            "provider_payment_id": payment.provider_payment_id,
+            "status": "paid",
+            "type": "payment",
+            "action": "payment.updated",
+        }
+
+        first_response = self.client.post(
+            reverse("payment-webhook"), payload, format="json"
+        )
+        second_response = self.client.post(
+            reverse("payment-webhook"), payload, format="json"
+        )
+
+        self.assertEqual(first_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(second_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            PaymentWebhookEvent.objects.filter(
+                provider_event_id="api-event-repeat-1"
+            ).count(),
+            1,
+        )
