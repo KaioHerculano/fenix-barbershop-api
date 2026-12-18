@@ -1,8 +1,9 @@
 # Fase 09 — Producao e Observabilidade
 
 !!! info "Status atual"
-    - **Testes e CI:** base de testes por dominio ja implementada em todos os 8 apps com exigencia de cobertura >= 90% no `Makefile`, e pipeline inicial ativo em `.github/workflows/ci.yml` para PRs na `main`.
-    - **Pendente:** configuracao de `LOGGING` no Django e logs nos fluxos criticos (`payments`, `scheduling`, tasks), `EXCEPTION_HANDLER` padronizado no DRF, hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), etapa de CD/deploy (`Dockerfile` prod, healthcheck) e documentacao operacional de producao.
+    - **Testes e CI:** base de testes por dominio ja implementada em todos os 8 apps com exigencia de cobertura >= 90% no `Makefile`, e pipeline de CI ativo em `.github/workflows/ci.yml` para PRs na `main` (lint, verificacao de migracoes, checks do Django, validacao OpenAPI e testes com cobertura).
+    - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
+    - **Pendente:** configuracao de `LOGGING` no Django e logs nos fluxos criticos (`payments`, `scheduling`, tasks), `EXCEPTION_HANDLER` padronizado no DRF, hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), preparacao de Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
 
 ## Escopo da fase
 
@@ -12,18 +13,45 @@
 - testes dos fluxos criticos
 - logs
 - observabilidade basica
+- tratamento padronizado de excecoes
 - hardening de producao
-- CI/CD inicial
-- deploy do backend
-- preparacao do banco e variaveis de ambiente
+- CI no GitHub (lint, migracoes, testes e cobertura)
+- deploy manual, documentado e seguro do backend em servidor caseiro
+- preparacao de containers, banco, variaveis de ambiente, backup e operacao manual
 
 ### Nao inclui
 
+- CD / deploy automatizado (backlog futuro)
+- push automatico de imagem para registry (backlog futuro)
+- rollback automatizado (backlog futuro)
+- infraestrutura como codigo / IaC (backlog futuro)
 - observabilidade avancada de nivel enterprise
 - escalabilidade horizontal complexa
 - multi-regiao
 - arquitetura distribuida
 - alta disponibilidade sofisticada
+
+---
+
+## Estrategia de implementacao em branches e PRs pequenos
+
+A execucao dos itens pendentes desta fase sera conduzida de forma incremental, em branches curtas e Pull Requests (PRs) pequenos e focados, preservando integralmente o escopo tecnico ja aprovado.
+
+### Sequencia recomendada de branches
+
+1. `feat/phase09-tests-exceptions` — testes faltantes, handler global e schemas de erro;
+2. `feat/phase09-observability` — logging, healthcheck e rastreabilidade;
+3. `feat/phase09-production-hardening` — settings, seguranca e configuracao de producao;
+4. `feat/phase09-manual-deploy` — Docker/Compose, Gunicorn, backup, operacao e deploy manual no servidor caseiro;
+5. `docs/phase09-closeout` — runbook final, checklists e encerramento da fase.
+
+### Regras de execucao e integracao
+
+- **Encadeamento apos merge/revisao:** cada branch deve partir do estado atualizado da anterior somente apos revisao aprovada e merge na branch principal.
+- **Regra de bloqueio entre etapas:** nao iniciar a proxima branch antes de a anterior estar totalmente validada, revisada e integrada.
+- **Disciplina por PR:** cada branch deve ter PR proprio, commits convencionais (`feat`, `fix`, `test`, `docs`, `refactor`), testes especificos para o que foi alterado e documentacao atualizada quando aplicavel (incluindo validacao OpenAPI e MkDocs quando houver impacto).
+- **Portao de qualidade obrigatorio:** todas as entregas devem passar por `pre-commit`, verificacao de migracoes (`check-migrations`), cobertura minima de testes e checks do CI antes da integracao.
+- **Limite explicito de escopo:** **CD / deploy automatizado** continua fora de todas essas branches e permanece exclusivamente no backlog futuro.
 
 ---
 
@@ -266,60 +294,64 @@ Aqui entra a parte de deixar o sistema seguro para subir.
 
 ---
 
-## Bloco 6 — CI/CD inicial
+## Bloco 6 — Integracao Continua (CI)
 
-Mesmo algo simples ja ajuda muito.
+O foco de automacao no GitHub nesta fase e exclusivamente a **Integracao Continua (CI)** para proteger a `main` contra regressoes.
 
-### Sugestao minima
+### O que o CI preserva no GitHub
 
-No push ou pull request:
+Em cada pull request direcionado para a `main` (`.github/workflows/ci.yml`):
 
-- instalar dependencias
-- rodar lint
-- rodar testes
+- instalar dependencias com Poetry
+- rodar lint (`make lint`)
+- verificar migracoes pendentes (`make check-migrations`) e checks do Django
+- validar geracao do schema OpenAPI
+- rodar a suite de testes com validacao de cobertura minima (`make test-coverage`)
 
-### Depois, em producao
+### Backlog futuro (fora desta fase)
 
-- pipeline de build
-- migracoes
-- deploy
+Ficam explicitamente adiados para evolucao futura — nao existindo hoje no repositorio nem fazendo parte desta entrega:
+
+- **CD / deploy automatizado** acionado por push ou merge
+- **build e push automatico de imagem** para registry externo
+- **rollback automatizado** via pipeline
+- **infraestrutura como codigo (IaC)** para provisionamento de servidor e rede
 
 ---
 
-## Bloco 7 — Deploy
+## Bloco 7 — Deploy manual em servidor caseiro
 
-Aqui voce define como o backend sera publicado.
+O alvo desta fase e publicar o backend de forma **manual, documentada, reproduzivel e segura em um servidor caseiro**, sem depender de pipelines de CD.
 
-Voce pode usar o que fizer mais sentido para voce, mas o importante e documentar e padronizar.
+### O que o deploy manual deve contemplar
 
-### O deploy deve considerar
-
-- aplicacao Django
-- banco PostgreSQL
-- Redis
-- worker do Celery
-- variaveis de ambiente
-- dominio
-- HTTPS
-- comando de migracao
-- comando de collectstatic, se necessario
+- **Docker e Docker Compose de producao:** composicao voltada para producao (separada do modo de desenvolvimento com `runserver` e bind mount de codigo), com politicas de `restart` e isolamento de rede entre os containers.
+- **Gunicorn + Django:** execucao da aplicacao WSGI via Gunicorn (ainda a adicionar e configurar no projeto), sem expor servidor de desenvolvimento em producao e com coleta de estaticos (`collectstatic`) se aplicavel.
+- **PostgreSQL, Redis e Celery:** banco PostgreSQL com volume persistente dedicado, Redis restrito a rede interna do Compose e worker do Celery dedicado para processamento de e-mails e tarefas assincronas.
+- **Variaveis de ambiente e segredos:** arquivo `.env` mantido apenas no servidor caseiro com permissoes restritas, `DEBUG=False`, `SECRET_KEY` forte, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e credenciais reais fora do Git.
+- **HTTPS e proxy reverso (se aplicavel):** exposicao externa intermediada por proxy reverso ou tunel seguro com HTTPS/TLS na borda, ajustando `SECURE_PROXY_SSL_HEADER` quando necessario e evitando expor portas de PostgreSQL, Redis ou Gunicorn diretamente na internet.
+- **Logs operacionais:** padrao de consulta de logs de `web`, `celery`, `db` e `redis` via `docker compose logs` e configuracao basica de rotacao de logs do Docker para proteger o disco do servidor caseiro.
+- **Backup do banco:** rotina simples e documentada de backup do PostgreSQL (`pg_dump`) armazenado fora do ciclo de vida efemero do container, acompanhada do procedimento de restauracao.
+- **Comandos operacionais padronizados:**
+    - **atualizacao:** obter codigo revisado no servidor (checkout de tag ou commit especifico da `main`) e reconstruir imagens de forma controlada
+    - **migracao:** aplicar `python manage.py migrate --noinput` com validacao previa
+    - **reinicio:** reiniciar `web` (Gunicorn) e `celery` na ordem adequada e verificar saude basica da API
+    - **rollback manual:** procedimento passo a passo para retornar a uma tag/commit estavel anterior, subir novamente os containers da versao anterior e lidar com backup/compatibilidade de migracoes caso necessario
 
 ---
 
 ## Bloco 8 — Documentacao operacional
 
-Essa fase tambem pode fechar com uma documentacao minima de operacao.
+Essa fase fecha com um guia pratico de operacao para evitar improviso ou dependencia de memoria.
 
-### Exemplo do que documentar
+### O que documentar
 
 - como subir localmente
-- como rodar testes
-- como aplicar migracoes
-- como subir worker
-- como fazer deploy
-- como configurar variaveis de ambiente
-
-Isso evita dependencia da memoria.
+- como rodar testes e validacoes de qualidade
+- como preparar variaveis de ambiente de producao no servidor caseiro
+- como subir o ambiente de producao com Docker Compose e Gunicorn
+- como executar deploy manual, aplicar migracoes, reiniciar servicos e acompanhar logs
+- como executar backup/restauracao do PostgreSQL e rollback manual em caso de falha
 
 ---
 
@@ -347,22 +379,24 @@ Isso evita dependencia da memoria.
 ### Producao
 
 - [ ] revisar settings de producao
-- [ ] validar envs
-- [ ] preparar banco e servicos auxiliares
+- [ ] adicionar e configurar Gunicorn e Docker/Compose de producao
+- [ ] validar variaveis de ambiente e segredos
+- [ ] preparar PostgreSQL, Redis, Celery e proxy/HTTPS (se aplicavel)
+- [ ] definir rotina basica de logs e backup no servidor caseiro
 - [ ] revisar seguranca basica
 
-### CI/CD e deploy
+### CI e deploy manual
 
-- [x] criar pipeline inicial
-- [x] rodar testes no pipeline
-- [ ] documentar deploy
-- [ ] validar publicacao do backend
+- [x] criar pipeline de CI no GitHub
+- [x] validar lint, migracoes, checks e testes com cobertura no CI
+- [ ] documentar deploy manual em servidor caseiro (atualizacao, migracao, reinicio e rollback manual)
+- [ ] validar publicacao manual do backend no servidor caseiro
 
 ### Documentacao
 
 - [x] documentar setup local
-- [x] documentar comandos operacionais
-- [ ] documentar fluxo de deploy
+- [x] documentar comandos operacionais locais
+- [ ] documentar runbook de deploy manual, backup e rollback em servidor caseiro
 
 ---
 
@@ -370,11 +404,12 @@ Isso evita dependencia da memoria.
 
 A fase estara concluida quando:
 
-- os fluxos mais criticos estiverem cobertos por testes
-- os erros principais puderem ser investigados por logs
-- o backend estiver configurado corretamente para producao
-- o deploy estiver documentado e validado
-- o sistema puder ser publicado com seguranca basica
+- os fluxos mais criticos estiverem cobertos por testes e validados continuamente pelo CI no GitHub (lint, testes, migracoes e cobertura)
+- os erros principais puderem ser investigados por logs sem vazamento de dados sensiveis
+- o backend estiver configurado com hardening para producao (Gunicorn, Docker/Compose, variaveis seguras, PostgreSQL, Redis e Celery)
+- o procedimento de deploy manual em servidor caseiro — incluindo configuracao, proxy/HTTPS (se aplicavel), backup, atualizacao, reinicio, migracao e rollback manual — estiver documentado e validado
+- o sistema puder ser publicado e operado manualmente no servidor caseiro com seguranca basica
+- todas as entregas da sequencia de branches e PRs pequenos estiverem validadas e integradas em ordem, encerrando a fase em `docs/phase09-closeout`
 
 ---
 
@@ -404,7 +439,10 @@ Ela nao e opcional se voce pretende:
 
 ## Proximo passo
 
-Apos concluir esta fase, a evolucao de produto segue na [Etapa 10 — Roadmap de Produto](../backlog/etapa-10-roadmap-de-produto.md).
+Apos concluir esta fase:
+
+- a evolucao funcional de produto segue na [Etapa 10 — Roadmap de Produto](../backlog/etapa-10-roadmap-de-produto.md);
+- automacoes de entrega e infraestrutura — **CD/deploy automatizado**, **push automatico de imagem**, **rollback automatizado** e **infraestrutura como codigo (IaC)** — permanecem registradas como **backlog futuro** de engenharia, a serem planejadas apenas quando a operacao manual em servidor caseiro deixar de ser suficiente.
 
 ---
 
@@ -412,9 +450,10 @@ Apos concluir esta fase, a evolucao de produto segue na [Etapa 10 — Roadmap de
 
 - [x] criar testes dos fluxos criticos
 - [x] validar agendamento, pagamento e fidelidade
-- [ ] configurar logs
+- [x] manter CI no GitHub (lint, migracoes, testes e cobertura)
+- [ ] configurar logs e observabilidade basica
 - [ ] padronizar tratamento de erros
-- [ ] revisar settings de producao
-- [x] preparar CI/CD (CI pronto em PRs; falta CD de deploy)
-- [ ] documentar deploy
-- [ ] validar publicacao do backend
+- [ ] revisar settings de producao, Gunicorn e Docker/Compose
+- [ ] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro
+- [ ] documentar deploy manual (atualizacao, reinicio, migracao e rollback manual)
+- [ ] validar publicacao manual do backend em servidor caseiro
