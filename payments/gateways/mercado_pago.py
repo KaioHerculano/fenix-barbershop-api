@@ -1,9 +1,10 @@
 import hashlib
 import hmac
 import json
+import logging
 from datetime import datetime
 from decimal import Decimal
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -17,6 +18,8 @@ from payments.gateways.base import (
     PixChargeResult,
 )
 from payments.models import Payment
+
+logger = logging.getLogger(__name__)
 
 
 class MercadoPagoPaymentGateway(PaymentGateway):
@@ -131,12 +134,29 @@ class MercadoPagoPaymentGateway(PaymentGateway):
                 return json.loads(response.read().decode("utf-8"))
         except HTTPError as exc:
             detail = exc.read().decode("utf-8")
+            logger.error(
+                "Mercado Pago API request failed: method=%s path=%s status=%s",
+                method,
+                path,
+                exc.code,
+            )
             raise ValidationError({"provider": detail}) from exc
+        except URLError:
+            logger.exception(
+                "Mercado Pago API network error: method=%s path=%s",
+                method,
+                path,
+            )
+            raise
 
     def validate_signature(self, headers, provider_payment_id):
         if not self.webhook_secret:
             if settings.DEBUG:
                 return
+            logger.warning(
+                "Mercado Pago webhook rejected: missing webhook secret provider_payment_id=%s",
+                provider_payment_id,
+            )
             raise ValidationError(
                 {"signature": "MERCADO_PAGO_WEBHOOK_SECRET nao configurado."}
             )
@@ -147,6 +167,10 @@ class MercadoPagoPaymentGateway(PaymentGateway):
         timestamp = signature_parts.get("ts")
         received_hash = signature_parts.get("v1")
         if not timestamp or not received_hash:
+            logger.warning(
+                "Mercado Pago webhook rejected: invalid signature header provider_payment_id=%s",
+                provider_payment_id,
+            )
             raise ValidationError({"signature": "Assinatura do webhook invalida."})
 
         manifest = (
@@ -158,6 +182,10 @@ class MercadoPagoPaymentGateway(PaymentGateway):
             digestmod=hashlib.sha256,
         ).hexdigest()
         if not hmac.compare_digest(expected_hash, received_hash):
+            logger.warning(
+                "Mercado Pago webhook rejected: signature mismatch provider_payment_id=%s",
+                provider_payment_id,
+            )
             raise ValidationError({"signature": "Assinatura do webhook invalida."})
 
     def parse_signature_header(self, signature_header):

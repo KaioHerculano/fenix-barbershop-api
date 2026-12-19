@@ -20,9 +20,13 @@ def resend_payload(message):
 
 
 def send_email(message):
+    subject = message.get("subject", "")
     api_key = os.getenv("RESEND_API_KEY")
     if not api_key:
-        logger.warning("RESEND_API_KEY is not configured")
+        logger.warning(
+            "RESEND_API_KEY is not configured; skipping email delivery: subject=%s",
+            subject,
+        )
         return {"sent": False, "reason": "missing_api_key"}
 
     request = Request(
@@ -35,12 +39,23 @@ def send_email(message):
         method="POST",
     )
 
+    logger.info("Sending transactional email: subject=%s", subject)
     try:
         with urlopen(request, timeout=10) as response:
-            return json.loads(response.read().decode("utf-8"))
+            response_data = json.loads(response.read().decode("utf-8"))
+            logger.info(
+                "Transactional email sent: subject=%s provider_message_id=%s",
+                subject,
+                response_data.get("id"),
+            )
+            return response_data
     except HTTPError as exc:
-        logger.exception("Resend rejected email with status %s", exc.code)
+        logger.exception(
+            "Resend rejected email: subject=%s status=%s",
+            subject,
+            exc.code,
+        )
         return {"sent": False, "reason": "provider_error", "status": exc.code}
     except URLError:
-        logger.exception("Resend email request failed")
+        logger.exception("Resend email request failed: subject=%s", subject)
         return {"sent": False, "reason": "network_error"}
