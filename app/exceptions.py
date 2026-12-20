@@ -12,6 +12,8 @@ from rest_framework.exceptions import (
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_exception_handler
 
+from app.logging import get_request_id
+
 logger = logging.getLogger(__name__)
 
 
@@ -68,12 +70,21 @@ def custom_exception_handler(exc, context):
     if response is None:
         request = context.get("request")
         view = context.get("view")
+        request_id = getattr(request, "request_id", None) or get_request_id()
+        view_name = view.__class__.__name__ if view is not None else None
+        method = getattr(request, "method", None)
+        path = getattr(request, "path", None)
         logger.exception(
-            "Unhandled exception in API view",
+            "Unhandled exception in API view: view=%s method=%s path=%s request_id=%s",
+            view_name,
+            method,
+            path,
+            request_id,
             extra={
-                "view": view.__class__.__name__ if view is not None else None,
-                "method": getattr(request, "method", None),
-                "path": getattr(request, "path", None),
+                "view": view_name,
+                "method": method,
+                "path": path,
+                "request_id": request_id,
             },
         )
         return Response(

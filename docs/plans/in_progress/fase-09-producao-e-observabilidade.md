@@ -3,7 +3,8 @@
 !!! info "Status atual"
     - **Testes e CI:** base de testes por dominio ja implementada em todos os 8 apps com exigencia de cobertura >= 90% no `Makefile`, e pipeline de CI ativo em `.github/workflows/ci.yml` para PRs na `main` (lint, verificacao de migracoes, checks do Django, validacao OpenAPI e testes com cobertura).
     - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
-    - **Pendente:** configuracao de `LOGGING` no Django e logs nos fluxos criticos (`payments`, `scheduling`, tasks), hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), preparacao de Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
+    - **Observabilidade:** `LOGGING` estruturado no Django com correlacao via `X-Request-ID` e filtro de dados sensiveis, logs nos fluxos criticos (`payments`, `scheduling`, webhooks e `notifications`/tasks) e endpoint `GET /api/v1/health/` validando aplicacao, PostgreSQL e Redis.
+    - **Pendente:** hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), preparacao de Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
 
 ## Escopo da fase
 
@@ -367,9 +368,9 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 
 ### Observabilidade
 
-- [ ] configurar logs basicos
-- [ ] logar falhas importantes
-- [ ] melhorar rastreabilidade de webhook e tasks
+- [x] configurar logs basicos
+- [x] logar falhas importantes
+- [x] melhorar rastreabilidade de webhook e tasks
 
 ### Excecoes
 
@@ -451,7 +452,7 @@ Apos concluir esta fase:
 - [x] criar testes dos fluxos criticos
 - [x] validar agendamento, pagamento e fidelidade
 - [x] manter CI no GitHub (lint, migracoes, testes e cobertura)
-- [ ] configurar logs e observabilidade basica
+- [x] configurar logs e observabilidade basica
 - [x] padronizar tratamento de erros
 - [ ] revisar settings de producao, Gunicorn e Docker/Compose
 - [ ] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro

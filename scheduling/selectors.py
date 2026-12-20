@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 
 from django.shortcuts import get_object_or_404
@@ -9,6 +10,8 @@ from barbers.models import BarberService
 from company.models import Company, CompanyEmployee
 from scheduling.models import Appointment, WorkingHour
 from services.models import Service
+
+logger = logging.getLogger(__name__)
 
 SLOT_STEP_MINUTES = 15
 
@@ -97,16 +100,48 @@ def slot_fits_working_hours(company, appointment_date, start_time, end_time):
 def validate_available_slot(company, barber, service, appointment_date, start_time):
     validate_barber_service(company, barber, service)
     if is_past_slot(appointment_date, start_time):
+        logger.warning(
+            "Scheduling rejected for past slot: company_slug=%s barber_id=%s date=%s start_time=%s",
+            company.slug,
+            barber.id,
+            appointment_date,
+            start_time,
+        )
         raise ValidationError({"start_time": "Horário não pode estar no passado."})
 
     end_time = calculate_end_time(start_time, service.duration_minutes)
     if end_time <= start_time:
+        logger.warning(
+            "Scheduling rejected for cross-day slot: company_slug=%s barber_id=%s date=%s start_time=%s",
+            company.slug,
+            barber.id,
+            appointment_date,
+            start_time,
+        )
         raise ValidationError({"start_time": "Horário deve terminar no mesmo dia."})
 
     if not slot_fits_working_hours(company, appointment_date, start_time, end_time):
+        logger.warning(
+            "Scheduling rejected outside working hours: company_slug=%s barber_id=%s date=%s start_time=%s end_time=%s",
+            company.slug,
+            barber.id,
+            appointment_date,
+            start_time,
+            end_time,
+        )
         raise ValidationError({"start_time": "Horário fora do funcionamento."})
 
     if appointment_conflicts(company, barber, appointment_date, start_time, end_time):
+        logger.warning(
+            "Scheduling conflict detected: company_slug=%s barber_id=%s "
+            "service_id=%s date=%s start_time=%s end_time=%s",
+            company.slug,
+            barber.id,
+            service.id,
+            appointment_date,
+            start_time,
+            end_time,
+        )
         raise ValidationError(
             {"start_time": "Horário indisponível para este barbeiro."}
         )

@@ -71,8 +71,16 @@ http://localhost:8000
 | Metodo | Rota | Auth | Descricao |
 | --- | --- | --- | --- |
 | `GET` | `/api/schema/` | Nao | OpenAPI JSON |
-| `GET` | `/api/docs/` | Nao | Swagger UI |
-| `GET` | `/api/redoc/` | Nao | Redoc |
+| `GET` | `/api/schema/swagger-ui/` | Nao | Swagger UI |
+| `GET` | `/api/schema/redoc/` | Nao | Redoc |
+
+## Sistema e observabilidade
+
+| Metodo | Rota | Auth | Descricao |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/health/` | Nao | Verifica disponibilidade da aplicacao, PostgreSQL e Redis (`200` ou `503`) |
+
+Todas as respostas incluem o cabecalho `X-Request-ID` para correlacao de requisicoes nos logs.
 
 ## Padrao de respostas de erro
 

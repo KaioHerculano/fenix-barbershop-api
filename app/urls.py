@@ -6,8 +6,11 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
 )
 
+from app.views import HealthCheckView
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/v1/health/", HealthCheckView.as_view(), name="healthcheck"),
     path("", include("accounts.urls")),
     path("", include("company.urls")),
     path("", include("services.urls")),
