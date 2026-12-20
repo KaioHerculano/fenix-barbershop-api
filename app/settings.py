@@ -16,6 +16,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from app.config import env_bool, env_int, env_list, validate_production_settings
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -26,13 +28,52 @@ load_dotenv(BASE_DIR / ".env")
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("SECRET_KEY", "secret_key")
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "False") == "True"
+DEBUG = env_bool("DEBUG", default=False)
 
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key" if DEBUG else "")
+
+ALLOWED_HOSTS = env_list(
+    "ALLOWED_HOSTS",
+    default=["127.0.0.1", "localhost"] if DEBUG else [],
+)
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", default=[])
+
+# Proxy reverso e seguranca HTTP/HTTPS
+USE_X_FORWARDED_HOST = env_bool("USE_X_FORWARDED_HOST", default=False)
+USE_SECURE_PROXY_SSL_HEADER = env_bool("USE_SECURE_PROXY_SSL_HEADER", default=False)
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https") if USE_SECURE_PROXY_SSL_HEADER else None
+)
+
+SECURE_SSL_REDIRECT = env_bool("SECURE_SSL_REDIRECT", default=not DEBUG)
+SESSION_COOKIE_SECURE = env_bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env_bool("CSRF_COOKIE_SECURE", default=not DEBUG)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
+CSRF_COOKIE_SAMESITE = os.getenv("CSRF_COOKIE_SAMESITE", "Lax")
+
+SECURE_HSTS_SECONDS = env_int(
+    "SECURE_HSTS_SECONDS",
+    default=31536000 if not DEBUG else 0,
+    min_value=0,
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool(
+    "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+    default=not DEBUG,
+)
+SECURE_HSTS_PRELOAD = env_bool(
+    "SECURE_HSTS_PRELOAD",
+    default=not DEBUG,
+)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = os.getenv("SECURE_REFERRER_POLICY", "same-origin")
+X_FRAME_OPTIONS = os.getenv("X_FRAME_OPTIONS", "DENY")
+SECURE_CROSS_ORIGIN_OPENER_POLICY = os.getenv(
+    "SECURE_CROSS_ORIGIN_OPENER_POLICY",
+    "same-origin",
+)
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -93,14 +134,35 @@ WSGI_APPLICATION = "app.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
+DB_CONNECT_TIMEOUT = env_int("DB_CONNECT_TIMEOUT", default=10, min_value=1)
+DB_OPTIONS = {"connect_timeout": DB_CONNECT_TIMEOUT}
+POSTGRES_SSLMODE = os.getenv("POSTGRES_SSLMODE", "").strip()
+if POSTGRES_SSLMODE:
+    DB_OPTIONS["sslmode"] = POSTGRES_SSLMODE
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "postgres"),
-        "USER": os.environ.get("POSTGRES_USER", "postgres"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "postgres"),
-        "HOST": os.environ.get("POSTGRES_HOST", "db"),
-        "PORT": os.environ.get("POSTGRES_PORT", 5432),
+        "NAME": os.environ.get("POSTGRES_DB", "postgres" if DEBUG else ""),
+        "USER": os.environ.get("POSTGRES_USER", "postgres" if DEBUG else ""),
+        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "postgres" if DEBUG else ""),
+        "HOST": os.environ.get("POSTGRES_HOST", "db" if DEBUG else ""),
+        "PORT": env_int(
+            "POSTGRES_PORT",
+            default=5432,
+            min_value=1,
+            max_value=65535,
+        ),
+        "CONN_MAX_AGE": env_int(
+            "DB_CONN_MAX_AGE",
+            default=60 if not DEBUG else 0,
+            min_value=0,
+        ),
+        "CONN_HEALTH_CHECKS": env_bool(
+            "DB_CONN_HEALTH_CHECKS",
+            default=not DEBUG,
+        ),
+        "OPTIONS": DB_OPTIONS,
     },
 }
 
@@ -145,10 +207,17 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
+STATIC_ROOT = Path(
+    os.getenv("STATIC_ROOT", "").strip() or str(BASE_DIR / "staticfiles")
+)
 
-CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
-CELERY_RESULT_BACKEND = os.getenv("REDIS_URL", "redis://redis:6379/0")
+MEDIA_URL = "/media/"
+MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", "").strip() or str(BASE_DIR / "media"))
+
+REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0" if DEBUG else "")
+CELERY_BROKER_URL = REDIS_URL
+CELERY_RESULT_BACKEND = REDIS_URL
 
 PAYMENT_GATEWAY = os.getenv("PAYMENT_GATEWAY", "internal")
 PAYMENT_WEBHOOK_BASE_URL = os.getenv("PAYMENT_WEBHOOK_BASE_URL", "")
@@ -166,6 +235,10 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "EXCEPTION_HANDLER": "app.exceptions.custom_exception_handler",
 }
+if not DEBUG:
+    REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"] = [
+        "rest_framework.renderers.JSONRenderer",
+    ]
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Fênix BarberShop API",
@@ -319,3 +392,16 @@ SIMPLE_JWT = {
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
 }
+
+validate_production_settings(
+    debug=DEBUG,
+    secret_key=SECRET_KEY,
+    allowed_hosts=ALLOWED_HOSTS,
+    csrf_trusted_origins=CSRF_TRUSTED_ORIGINS,
+    database_config=DATABASES["default"],
+    redis_url=REDIS_URL,
+    payment_gateway=PAYMENT_GATEWAY,
+    mercado_pago_access_token=MERCADO_PAGO_ACCESS_TOKEN,
+    mercado_pago_webhook_secret=MERCADO_PAGO_WEBHOOK_SECRET,
+    payment_webhook_base_url=PAYMENT_WEBHOOK_BASE_URL,
+)

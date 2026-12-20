@@ -31,7 +31,7 @@ jobs:
           --health-retries 5
 
     env:
-      SECRET_KEY: ci-secret-key
+      SECRET_KEY: ci-only-secret-key-with-more-than-fifty-characters-0123456789
       DEBUG: "False"
       ALLOWED_HOSTS: 127.0.0.1,localhost
       POSTGRES_DB: postgres
