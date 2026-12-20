@@ -8,6 +8,18 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
 from app.config import env_bool, env_int, env_list, validate_production_settings
+from app.config_validators import (
+    PAYMENT_GATEWAY_VALIDATORS,
+    PaymentSettings,
+    validate_allowed_hosts,
+    validate_csrf_trusted_origins,
+    validate_database_settings,
+    validate_mercado_pago_settings,
+    validate_origin,
+    validate_payment_settings,
+    validate_redis_settings,
+    validate_secret_key,
+)
 
 STRONG_TEST_SECRET = (
     "prod-test-secret-key-with-sufficient-length-and-entropy-0123456789"
@@ -84,6 +96,139 @@ class EnvParsingHelpersTests(SimpleTestCase):
         self.assertEqual(
             env_list("HOSTS", default=["localhost"], environ={}), ["localhost"]
         )
+
+
+class ConfigValidatorsUnitTests(SimpleTestCase):
+    def test_validate_secret_key_accepts_strong_secret(self):
+        self.assertEqual(validate_secret_key(STRONG_TEST_SECRET), [])
+
+    def test_validate_secret_key_rejects_weak_values_without_leaking_secret(self):
+        invalid_secrets = [
+            "",
+            "   ",
+            "dev-secret-key",
+            "CHANGEME",
+            "django-insecure-0123456789012345678901234567890123456789012345",
+            "short-secret-key",
+            "a" * 60,
+        ]
+        for secret in invalid_secrets:
+            errors = validate_secret_key(secret)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("SECRET_KEY", errors[0])
+            if secret.strip():
+                self.assertNotIn(secret.strip(), errors[0])
+
+    def test_validate_origin_and_csrf_trusted_origins(self):
+        validate_origin(
+            "http://localhost:3000",
+            setting_name="CSRF_TRUSTED_ORIGINS",
+            require_https=False,
+        )
+        validate_csrf_trusted_origins(
+            ["https://api.fenixbarbershop.com"],
+            require_https=True,
+        )
+
+        with self.assertRaises(ImproperlyConfigured):
+            validate_origin(
+                "localhost:3000",
+                setting_name="CSRF_TRUSTED_ORIGINS",
+                require_https=False,
+            )
+
+        with self.assertRaises(ImproperlyConfigured):
+            validate_csrf_trusted_origins(
+                ["http://api.fenixbarbershop.com"],
+                require_https=True,
+            )
+
+    def test_validate_allowed_hosts(self):
+        self.assertEqual(validate_allowed_hosts(["api.fenixbarbershop.com"]), [])
+        self.assertEqual(len(validate_allowed_hosts([])), 1)
+        self.assertIn("ALLOWED_HOSTS", validate_allowed_hosts([])[0])
+        self.assertEqual(len(validate_allowed_hosts(["*"])), 1)
+        self.assertIn("*", validate_allowed_hosts(["api.fenixbarbershop.com", "*"])[0])
+
+    def test_validate_database_settings(self):
+        env = _valid_prod_env()
+        self.assertEqual(validate_database_settings({"PORT": 5432}, environ=env), [])
+
+        missing_errors = validate_database_settings(
+            {"PORT": 5432},
+            environ={"POSTGRES_DB": "fenix_prod", "POSTGRES_HOST": "postgres"},
+        )
+        self.assertEqual(len(missing_errors), 1)
+        self.assertIn("POSTGRES_USER", missing_errors[0])
+        self.assertIn("POSTGRES_PASSWORD", missing_errors[0])
+        self.assertIn("POSTGRES_PORT", missing_errors[0])
+        self.assertNotIn("POSTGRES_DB", missing_errors[0])
+
+        for invalid_port in (0, 65536, None, "5432", True):
+            port_errors = validate_database_settings(
+                {"PORT": invalid_port}, environ=env
+            )
+            self.assertEqual(len(port_errors), 1)
+            self.assertIn("POSTGRES_PORT", port_errors[0])
+
+    def test_validate_redis_settings(self):
+        env = _valid_prod_env()
+        self.assertEqual(
+            validate_redis_settings("redis://redis:6379/0", environ=env), []
+        )
+        self.assertEqual(
+            len(validate_redis_settings("redis://redis:6379/0", environ={})), 1
+        )
+        self.assertEqual(len(validate_redis_settings("", environ=env)), 1)
+
+    def test_validate_mercado_pago_settings(self):
+        self.assertEqual(
+            validate_mercado_pago_settings(
+                access_token="mp-token",
+                webhook_secret="mp-secret",
+                webhook_base_url="https://api.fenixbarbershop.com",
+            ),
+            [],
+        )
+
+        missing_errors = validate_mercado_pago_settings(
+            access_token="",
+            webhook_secret="",
+            webhook_base_url="",
+        )
+        self.assertEqual(len(missing_errors), 3)
+        self.assertIn("MERCADO_PAGO_ACCESS_TOKEN", missing_errors[0])
+        self.assertIn("MERCADO_PAGO_WEBHOOK_SECRET", missing_errors[1])
+        self.assertIn("PAYMENT_WEBHOOK_BASE_URL", missing_errors[2])
+
+        http_webhook_errors = validate_mercado_pago_settings(
+            access_token="mp-token",
+            webhook_secret="mp-secret",
+            webhook_base_url="http://api.fenixbarbershop.com",
+        )
+        self.assertEqual(len(http_webhook_errors), 1)
+        self.assertIn("HTTPS", http_webhook_errors[0])
+
+    def test_validate_payment_settings_uses_gateway_registry(self):
+        self.assertIn("mercado_pago", PAYMENT_GATEWAY_VALIDATORS)
+        self.assertEqual(validate_payment_settings(payment_gateway="internal"), [])
+
+        mp_errors = validate_payment_settings(
+            payment_gateway="mercado_pago",
+            mercado_pago_access_token="",
+            mercado_pago_webhook_secret="",
+            payment_webhook_base_url="http://api.fenixbarbershop.com",
+        )
+        self.assertEqual(len(mp_errors), 3)
+
+        def fake_gateway_validator(payment_settings: PaymentSettings) -> list[str]:
+            return [f"gateway={payment_settings.payment_gateway} invalido"]
+
+        custom_errors = validate_payment_settings(
+            payment_gateway="custom_pix",
+            gateway_validators={"custom_pix": fake_gateway_validator},
+        )
+        self.assertEqual(custom_errors, ["gateway=custom_pix invalido"])
 
 
 class ProductionSettingsValidationTests(SimpleTestCase):
@@ -267,6 +412,11 @@ class SettingsModuleHardeningTests(SimpleTestCase):
         self.assertEqual(mod.STATIC_ROOT, mod.BASE_DIR / "staticfiles")
         self.assertEqual(mod.MEDIA_URL, "/media/")
         self.assertEqual(mod.MEDIA_ROOT, mod.BASE_DIR / "media")
+        self.assertEqual(mod.DATABASES["default"]["NAME"], "fenix_prod")
+        self.assertEqual(mod.DATABASES["default"]["USER"], "fenix_user")
+        self.assertEqual(mod.DATABASES["default"]["PASSWORD"], "strong-db-password")
+        self.assertEqual(mod.DATABASES["default"]["HOST"], "postgres")
+        self.assertEqual(mod.DATABASES["default"]["PORT"], 5432)
         self.assertEqual(mod.DATABASES["default"]["CONN_MAX_AGE"], 60)
         self.assertTrue(mod.DATABASES["default"]["CONN_HEALTH_CHECKS"])
         self.assertEqual(mod.DATABASES["default"]["OPTIONS"]["connect_timeout"], 10)
@@ -274,6 +424,15 @@ class SettingsModuleHardeningTests(SimpleTestCase):
         self.assertEqual(
             mod.REST_FRAMEWORK["DEFAULT_RENDERER_CLASSES"],
             ["rest_framework.renderers.JSONRenderer"],
+        )
+        self.assertEqual(
+            mod.DATABASE_ENV_DEFAULTS[False],
+            {
+                "POSTGRES_DB": "",
+                "POSTGRES_USER": "",
+                "POSTGRES_PASSWORD": "",
+                "POSTGRES_HOST": "",
+            },
         )
 
     def test_development_settings_module_preserves_local_defaults(self):
@@ -288,10 +447,52 @@ class SettingsModuleHardeningTests(SimpleTestCase):
         self.assertEqual(mod.SECURE_HSTS_SECONDS, 0)
         self.assertFalse(mod.SECURE_HSTS_INCLUDE_SUBDOMAINS)
         self.assertFalse(mod.SECURE_HSTS_PRELOAD)
+        self.assertEqual(mod.DATABASES["default"]["NAME"], "postgres")
+        self.assertEqual(mod.DATABASES["default"]["USER"], "postgres")
+        self.assertEqual(mod.DATABASES["default"]["PASSWORD"], "postgres")
+        self.assertEqual(mod.DATABASES["default"]["HOST"], "db")
+        self.assertEqual(mod.DATABASES["default"]["PORT"], 5432)
         self.assertEqual(mod.DATABASES["default"]["CONN_MAX_AGE"], 0)
         self.assertFalse(mod.DATABASES["default"]["CONN_HEALTH_CHECKS"])
         self.assertNotIn("sslmode", mod.DATABASES["default"]["OPTIONS"])
         self.assertNotIn("DEFAULT_RENDERER_CLASSES", mod.REST_FRAMEWORK)
+
+    def test_development_settings_module_allows_overriding_database_env_vars(self):
+        mod = _load_settings_module(
+            {
+                "DEBUG": "True",
+                "POSTGRES_DB": "local_custom_db",
+                "POSTGRES_USER": "local_user",
+                "POSTGRES_PASSWORD": "local_password",
+                "POSTGRES_HOST": "127.0.0.1",
+                "POSTGRES_PORT": "5433",
+            }
+        )
+
+        self.assertEqual(mod.DATABASES["default"]["NAME"], "local_custom_db")
+        self.assertEqual(mod.DATABASES["default"]["USER"], "local_user")
+        self.assertEqual(mod.DATABASES["default"]["PASSWORD"], "local_password")
+        self.assertEqual(mod.DATABASES["default"]["HOST"], "127.0.0.1")
+        self.assertEqual(mod.DATABASES["default"]["PORT"], 5433)
+
+    def test_production_settings_module_fails_fast_when_database_env_vars_missing(self):
+        prod_env = _valid_prod_env()
+        for key in (
+            "POSTGRES_DB",
+            "POSTGRES_USER",
+            "POSTGRES_PASSWORD",
+            "POSTGRES_HOST",
+        ):
+            prod_env.pop(key)
+
+        with self.assertRaises(ImproperlyConfigured) as ctx:
+            _load_settings_module(prod_env)
+
+        message = str(ctx.exception)
+        self.assertIn("POSTGRES_DB", message)
+        self.assertIn("POSTGRES_USER", message)
+        self.assertIn("POSTGRES_PASSWORD", message)
+        self.assertIn("POSTGRES_HOST", message)
 
     def test_production_settings_module_fails_fast_when_misconfigured(self):
         with self.assertRaises(ImproperlyConfigured):
