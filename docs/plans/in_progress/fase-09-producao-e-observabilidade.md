@@ -4,7 +4,8 @@
     - **Testes e CI:** base de testes por dominio ja implementada em todos os 8 apps com exigencia de cobertura >= 90% no `Makefile`, e pipeline de CI ativo em `.github/workflows/ci.yml` para PRs na `main` (lint, verificacao de migracoes, checks do Django, validacao OpenAPI e testes com cobertura).
     - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
     - **Observabilidade:** `LOGGING` estruturado no Django com correlacao via `X-Request-ID` e filtro de dados sensiveis, logs nos fluxos criticos (`payments`, `scheduling`, webhooks e `notifications`/tasks) e endpoint `GET /api/v1/health/` validando aplicacao, PostgreSQL e Redis.
-    - **Pendente:** hardening de producao (`settings.py`, `gunicorn`, estaticos/CORS), preparacao de Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
+    - **Hardening de producao:** `app/settings.py` endurecido com validacao fail-fast em `app/config.py` para `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECURE_PROXY_SSL_HEADER` opcional, redirecionamento/cookies/headers SSL/HSTS, `STATIC_ROOT`/`MEDIA_ROOT`, configuracao resiliente de PostgreSQL (`CONN_MAX_AGE`, `CONN_HEALTH_CHECKS`, `connect_timeout`, `sslmode` opcional) e testes automatizados de configuracao; CORS mantido desabilitado enquanto nao houver frontend separado.
+    - **Pendente:** preparacao de Gunicorn e Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
 
 ## Escopo da fase
 
@@ -379,12 +380,12 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 
 ### Producao
 
-- [ ] revisar settings de producao
+- [x] revisar settings de producao
 - [ ] adicionar e configurar Gunicorn e Docker/Compose de producao
-- [ ] validar variaveis de ambiente e segredos
+- [x] validar variaveis de ambiente e segredos
 - [ ] preparar PostgreSQL, Redis, Celery e proxy/HTTPS (se aplicavel)
 - [ ] definir rotina basica de logs e backup no servidor caseiro
-- [ ] revisar seguranca basica
+- [x] revisar seguranca basica
 
 ### CI e deploy manual
 
