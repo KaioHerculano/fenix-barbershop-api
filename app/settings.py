@@ -140,13 +140,35 @@ POSTGRES_SSLMODE = os.getenv("POSTGRES_SSLMODE", "").strip()
 if POSTGRES_SSLMODE:
     DB_OPTIONS["sslmode"] = POSTGRES_SSLMODE
 
+DATABASE_ENV_DEFAULTS = {
+    True: {
+        "POSTGRES_DB": "postgres",
+        "POSTGRES_USER": "postgres",
+        "POSTGRES_PASSWORD": "postgres",
+        "POSTGRES_HOST": "db",
+    },
+    False: {
+        "POSTGRES_DB": "",
+        "POSTGRES_USER": "",
+        "POSTGRES_PASSWORD": "",
+        "POSTGRES_HOST": "",
+    },
+}
+_database_env_defaults = DATABASE_ENV_DEFAULTS[DEBUG]
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "postgres" if DEBUG else ""),
-        "USER": os.environ.get("POSTGRES_USER", "postgres" if DEBUG else ""),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "postgres" if DEBUG else ""),
-        "HOST": os.environ.get("POSTGRES_HOST", "db" if DEBUG else ""),
+        "NAME": os.environ.get("POSTGRES_DB", _database_env_defaults["POSTGRES_DB"]),
+        "USER": os.environ.get(
+            "POSTGRES_USER", _database_env_defaults["POSTGRES_USER"]
+        ),
+        "PASSWORD": os.environ.get(
+            "POSTGRES_PASSWORD", _database_env_defaults["POSTGRES_PASSWORD"]
+        ),
+        "HOST": os.environ.get(
+            "POSTGRES_HOST", _database_env_defaults["POSTGRES_HOST"]
+        ),
         "PORT": env_int(
             "POSTGRES_PORT",
             default=5432,
