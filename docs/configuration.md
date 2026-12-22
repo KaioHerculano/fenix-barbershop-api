@@ -58,7 +58,7 @@ CORS nao esta habilitado no projeto porque ainda nao existe um frontend browser 
 
 ### Operacao e deploy manual
 
-O passo a passo para preparar `.env.prod` no servidor caseiro, validar inicializacao e operar Docker Compose + Gunicorn esta documentado em [Deploy manual em servidor caseiro](production-deploy.md).
+O passo a passo para preparar `.env.prod` no servidor de producao, validar inicializacao e operar Docker Compose + Gunicorn esta documentado em [Deploy manual em servidor de producao](production-deploy.md).
 
 ## Modo desenvolvimento para convites
 

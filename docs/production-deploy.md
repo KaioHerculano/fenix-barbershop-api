@@ -1,6 +1,6 @@
-# Deploy manual em servidor caseiro
+# Deploy manual em servidor de producao
 
-Este runbook descreve o procedimento operacional completo para publicar, operar, atualizar, fazer backup e executar rollback manual da **Fenix BarberShop API** em um servidor caseiro usando Docker Compose e Gunicorn.
+Este runbook descreve o procedimento operacional completo para publicar, operar, atualizar, fazer backup e executar rollback manual da **Fenix BarberShop API** em um servidor Ubuntu de producao (como instancias em AWS, Oracle Cloud ou ambiente equivalente) usando Docker Compose e Gunicorn.
 
 !!! note "Escopo atual de entrega"
     O deploy desta fase e **100% manual e controlado no servidor**. Pipelines de CD automatizado, push automatico de imagem para registry e rollback automatizado nao fazem parte do escopo atual.
@@ -9,7 +9,7 @@ Este runbook descreve o procedimento operacional completo para publicar, operar,
 
 ## 1. Pre-requisitos
 
-### No servidor caseiro
+### No servidor Ubuntu
 
 - Sistema Linux (ex.: Debian/Ubuntu Server) com acesso SSH autenticado por chave.
 - **Docker Engine** e **Docker Compose Plugin** (`docker compose version`) instalados e ativos.
@@ -28,7 +28,7 @@ Este runbook descreve o procedimento operacional completo para publicar, operar,
 
 ## 2. Variaveis de ambiente e secrets (`.env.prod`)
 
-No servidor caseiro, o arquivo `.env.prod` guarda todas as configuracoes e segredos de producao e **nunca deve ser versionado no Git**.
+No servidor de producao, o arquivo `.env.prod` guarda todas as configuracoes e segredos de producao e **nunca deve ser versionado no Git**.
 
 ### Preparacao inicial
 
@@ -221,7 +221,7 @@ Voce pode sobrescrever variaveis opcionais na chamada (por exemplo, para gravar 
 BACKUP_DIR=/mnt/storage-externo/fenix-backups RETENTION_DAYS=30 ./scripts/backup_postgres.sh
 ```
 
-!!! tip "Agendamento no servidor caseiro"
+!!! tip "Agendamento no servidor de producao"
     Agende `./scripts/backup_postgres.sh` via `cron` ou `systemd timer` diario no host e mantenha copia periodica em midia ou armazenamento externo ao servidor.
 
 ### Restaurar backup (`scripts/restore_postgres.sh`)
