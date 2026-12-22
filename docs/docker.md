@@ -43,7 +43,7 @@ http://localhost:8000/api/redoc/
 http://localhost:8000/api/schema/
 ```
 
-## Producao em servidor caseiro (`docker-compose.prod.yml`)
+## Producao em servidor Ubuntu (`docker-compose.prod.yml`)
 
 Para publicar em ambiente de producao sem `runserver` e sem expor portas de banco/Redis:
 
@@ -69,3 +69,5 @@ curl -fsS -H "Host: api.seudominio.com.br" -H "X-Forwarded-Proto: https" http://
 ./scripts/backup_postgres.sh
 ./scripts/restore_postgres.sh ./backups/fenix_db_YYYYMMDD_HHMMSS.sql.gz
 ```
+
+Para o procedimento operacional completo em servidor Ubuntu (como ambientes em AWS, Oracle Cloud ou equivalente) — incluindo pre-requisitos, permissoes de `.env.prod`, proxy reverso/HTTPS, rotacao de logs, atualizacao controlada, reinicio, rollback manual e checklist pos-deploy — consulte o runbook [Deploy manual em servidor de producao](production-deploy.md).

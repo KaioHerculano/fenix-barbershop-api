@@ -33,6 +33,7 @@ nav:
       - Modelagem atual: domain-model.md
       - Notificacoes: notifications.md
       - Docker e operacao local: docker.md
+      - Deploy manual em producao: production-deploy.md
       - Testes e qualidade: tests.md
       - Roadmap: roadmap.md
       - Referencia OpenAPI: openapi.md
@@ -40,8 +41,7 @@ nav:
       - plans/index.md
       - Completed:
           - Fases 01 a 08 — Core e Operacao: plans/completed/fases-01-a-08-core-e-operacao.md
-      - In Progress:
-          - Fase 09 — Producao e Observabilidade: plans/in_progress/fase-09-producao-e-observabilidade.md
+          - Fase 09 — Producao e Observabilidade: plans/completed/fase-09-producao-e-observabilidade.md
       - Backlog:
           - Etapa 10 — Roadmap de Produto: plans/backlog/etapa-10-roadmap-de-produto.md
 
