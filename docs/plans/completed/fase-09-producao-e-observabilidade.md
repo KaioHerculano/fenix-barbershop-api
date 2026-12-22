@@ -1,12 +1,12 @@
 # Fase 09 — Producao e Observabilidade
 
-!!! info "Status atual"
+!!! success "Status: Concluido no repositorio"
     - **Testes e CI:** base de testes por dominio ja implementada em todos os 8 apps com exigencia de cobertura >= 90% no `Makefile`, e pipeline de CI ativo em `.github/workflows/ci.yml` para PRs na `main` (lint, verificacao de migracoes, checks do Django, validacao OpenAPI e testes com cobertura).
-    - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
+    - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo desta fase e preparar e documentar um deploy manual, reproduzivel e seguro em servidor Ubuntu de producao.
     - **Observabilidade:** `LOGGING` estruturado no Django com correlacao via `X-Request-ID` e filtro de dados sensiveis, logs nos fluxos criticos (`payments`, `scheduling`, webhooks e `notifications`/tasks) e endpoint `GET /api/v1/health/` validando aplicacao, PostgreSQL e Redis.
     - **Hardening de producao:** `app/settings.py` endurecido com validacao fail-fast em `app/config.py` para `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECURE_PROXY_SSL_HEADER` opcional, redirecionamento/cookies/headers SSL/HSTS, `STATIC_ROOT`/`MEDIA_ROOT`, configuracao resiliente de PostgreSQL (`CONN_MAX_AGE`, `CONN_HEALTH_CHECKS`, `connect_timeout`, `sslmode` opcional) e testes automatizados de configuracao; CORS mantido desabilitado enquanto nao houver frontend separado.
-    - **Deploy manual (infraestrutura e runbook prontos):** `Dockerfile` atualizado para rodar com usuario nao-root e Gunicorn, `WhiteNoise` configurado para estaticos, `docker-compose.prod.yml` com `restart: unless-stopped`, healthchecks, rotacao de logs e rede interna isolada, `.env.prod.example`, scripts `scripts/backup_postgres.sh` / `scripts/restore_postgres.sh` e runbook operacional completo em [Deploy manual em servidor caseiro](../../production-deploy.md).
-    - **Pendente para conclusao definitiva da fase (bloqueio externo ao repositorio):** execucao e validacao real da publicacao manual do backend no servidor caseiro fisico/alvo (com `.env.prod` real, proxy reverso/HTTPS na borda, smoke test de `/api/v1/health/`, worker Celery e ciclo real de backup/restauracao). Por esse motivo, este plano permanece em `docs/plans/in_progress/`.
+    - **Deploy manual (infraestrutura e runbook prontos):** `Dockerfile` atualizado para rodar com usuario nao-root e Gunicorn, `WhiteNoise` configurado para estaticos, `docker-compose.prod.yml` com `restart: unless-stopped`, healthchecks, rotacao de logs e rede interna isolada, `.env.prod.example`, scripts `scripts/backup_postgres.sh` / `scripts/restore_postgres.sh` e runbook operacional completo em [Deploy manual em servidor de producao](../../production-deploy.md).
+    - **Execucao do deploy real (operacao pos-planos):** todas as entregas tecnicas e operacionais da Fase 09 estao concluidas no repositorio. A publicacao real do backend em servidor Ubuntu (ex.: AWS, Oracle Cloud ou ambiente equivalente) sera executada posteriormente como operacao pos-planos, somente apos a conclusao de todos os planos do projeto.
 
 ## Escopo da fase
 
@@ -19,7 +19,7 @@
 - tratamento padronizado de excecoes
 - hardening de producao
 - CI no GitHub (lint, migracoes, testes e cobertura)
-- deploy manual, documentado e seguro do backend em servidor caseiro
+- deploy manual, documentado e seguro do backend em servidor Ubuntu de producao
 - preparacao de containers, banco, variaveis de ambiente, backup e operacao manual
 
 ### Nao inclui
@@ -45,7 +45,7 @@ A execucao dos itens pendentes desta fase sera conduzida de forma incremental, e
 1. `feat/phase09-tests-exceptions` — testes faltantes, handler global e schemas de erro;
 2. `feat/phase09-observability` — logging, healthcheck e rastreabilidade;
 3. `feat/phase09-production-hardening` — settings, seguranca e configuracao de producao;
-4. `feat/phase09-manual-deploy` — Docker/Compose, Gunicorn, backup, operacao e deploy manual no servidor caseiro;
+4. `feat/phase09-manual-deploy` — Docker/Compose, Gunicorn, backup, operacao e deploy manual em servidor de producao;
 5. `docs/phase09-closeout` — runbook final, checklists e encerramento da fase.
 
 ### Regras de execucao e integracao
@@ -322,18 +322,18 @@ Ficam explicitamente adiados para evolucao futura — nao existindo hoje no repo
 
 ---
 
-## Bloco 7 — Deploy manual em servidor caseiro
+## Bloco 7 — Deploy manual em servidor de producao
 
-O alvo desta fase e publicar o backend de forma **manual, documentada, reproduzivel e segura em um servidor caseiro**, sem depender de pipelines de CD.
+O alvo desta fase e preparar e documentar a publicacao do backend de forma **manual, documentada, reproduzivel e segura em um servidor Ubuntu de producao** (como instancias em AWS, Oracle Cloud ou ambiente equivalente), sem depender de pipelines de CD.
 
 ### O que o deploy manual deve contemplar
 
 - **Docker e Docker Compose de producao:** composicao voltada para producao (separada do modo de desenvolvimento com `runserver` e bind mount de codigo), com politicas de `restart` e isolamento de rede entre os containers.
 - **Gunicorn + Django:** execucao da aplicacao WSGI via Gunicorn (ainda a adicionar e configurar no projeto), sem expor servidor de desenvolvimento em producao e com coleta de estaticos (`collectstatic`) se aplicavel.
 - **PostgreSQL, Redis e Celery:** banco PostgreSQL com volume persistente dedicado, Redis restrito a rede interna do Compose e worker do Celery dedicado para processamento de e-mails e tarefas assincronas.
-- **Variaveis de ambiente e segredos:** arquivo `.env` mantido apenas no servidor caseiro com permissoes restritas, `DEBUG=False`, `SECRET_KEY` forte, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e credenciais reais fora do Git.
+- **Variaveis de ambiente e segredos:** arquivo `.env`/`.env.prod` mantido apenas no servidor de producao com permissoes restritas, `DEBUG=False`, `SECRET_KEY` forte, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e credenciais reais fora do Git.
 - **HTTPS e proxy reverso (se aplicavel):** exposicao externa intermediada por proxy reverso ou tunel seguro com HTTPS/TLS na borda, ajustando `SECURE_PROXY_SSL_HEADER` quando necessario e evitando expor portas de PostgreSQL, Redis ou Gunicorn diretamente na internet.
-- **Logs operacionais:** padrao de consulta de logs de `web`, `celery`, `db` e `redis` via `docker compose logs` e configuracao basica de rotacao de logs do Docker para proteger o disco do servidor caseiro.
+- **Logs operacionais:** padrao de consulta de logs de `web`, `celery`, `db` e `redis` via `docker compose logs` e configuracao basica de rotacao de logs do Docker para proteger o disco do servidor de producao.
 - **Backup do banco:** rotina simples e documentada de backup do PostgreSQL (`pg_dump`) armazenado fora do ciclo de vida efemero do container, acompanhada do procedimento de restauracao.
 - **Comandos operacionais padronizados:**
     - **atualizacao:** obter codigo revisado no servidor (checkout de tag ou commit especifico da `main`) e reconstruir imagens de forma controlada
@@ -351,7 +351,7 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 
 - como subir localmente
 - como rodar testes e validacoes de qualidade
-- como preparar variaveis de ambiente de producao no servidor caseiro
+- como preparar variaveis de ambiente de producao no servidor Ubuntu
 - como subir o ambiente de producao com Docker Compose e Gunicorn
 - como executar deploy manual, aplicar migracoes, reiniciar servicos e acompanhar logs
 - como executar backup/restauracao do PostgreSQL e rollback manual em caso de falha
@@ -385,21 +385,21 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 - [x] adicionar e configurar Gunicorn e Docker/Compose de producao
 - [x] validar variaveis de ambiente e segredos
 - [x] preparar PostgreSQL, Redis, Celery e proxy/HTTPS (se aplicavel)
-- [x] definir rotina basica de logs e backup no servidor caseiro
+- [x] definir rotina basica de logs e backup no servidor de producao
 - [x] revisar seguranca basica
 
 ### CI e deploy manual
 
 - [x] criar pipeline de CI no GitHub
 - [x] validar lint, migracoes, checks e testes com cobertura no CI
-- [x] documentar deploy manual em servidor caseiro (atualizacao, migracao, reinicio e rollback manual)
-- [ ] validar publicacao manual do backend no servidor caseiro
+- [x] documentar deploy manual em servidor Ubuntu de producao (atualizacao, migracao, reinicio e rollback manual)
+- [x] preparar artefatos e checklist pos-deploy para servidor de producao (execucao real em Ubuntu/AWS/Oracle registrada como operacao pos-planos)
 
 ### Documentacao
 
 - [x] documentar setup local
 - [x] documentar comandos operacionais locais
-- [x] documentar runbook de deploy manual, backup e rollback em servidor caseiro
+- [x] documentar runbook de deploy manual, backup e rollback em servidor de producao
 
 ---
 
@@ -410,18 +410,20 @@ A fase estara concluida quando:
 - os fluxos mais criticos estiverem cobertos por testes e validados continuamente pelo CI no GitHub (lint, testes, migracoes e cobertura)
 - os erros principais puderem ser investigados por logs sem vazamento de dados sensiveis
 - o backend estiver configurado com hardening para producao (Gunicorn, Docker/Compose, variaveis seguras, PostgreSQL, Redis e Celery)
-- o procedimento de deploy manual em servidor caseiro — incluindo configuracao, proxy/HTTPS (se aplicavel), backup, atualizacao, reinicio, migracao e rollback manual — estiver documentado e validado
-- o sistema puder ser publicado e operado manualmente no servidor caseiro com seguranca basica
+- o procedimento de deploy manual em servidor Ubuntu de producao — incluindo configuracao, proxy/HTTPS (se aplicavel), backup, atualizacao, reinicio, migracao e rollback manual — estiver documentado e pronto para execucao
+- o sistema estiver pronto para ser publicado e operado manualmente em servidor de producao com seguranca basica
 - todas as entregas da sequencia de branches e PRs pequenos estiverem validadas e integradas em ordem, encerrando a fase em `docs/phase09-closeout`
 
-### Bloqueios restantes para mover para `completed/`
+### Operacao pos-planos (execucao real do deploy)
 
-Todas as entregas de codigo, testes, CI, hardening, infraestrutura Docker/Gunicorn e documentacao operacional ([Deploy manual em servidor caseiro](../../production-deploy.md)) desta fase estao concluidas no repositorio. A Fase 09 permanece em `docs/plans/in_progress/` exclusivamente ate a comprovacao operacional no servidor caseiro real dos seguintes pontos:
+Todas as entregas de codigo, testes, CI, hardening, infraestrutura Docker/Gunicorn, scripts de backup/restauracao e documentacao operacional ([Deploy manual em servidor de producao](../../production-deploy.md)) desta fase estao concluidas no repositorio.
 
-1. Provisionamento de `.env.prod` com segredos reais (`chmod 600`) e subida de `docker-compose.prod.yml` no servidor caseiro.
-2. Execucao de `migrate --noinput` e `collectstatic --noinput` em ambiente real e verificacao de estaticos do Django Admin via WhiteNoise.
-3. Validacao de `GET /api/v1/health/` retornando `HTTP 200` (`app`, `database` e `redis` = `ok`) localmente (`127.0.0.1`) e externamente via HTTPS no proxy reverso/tunel do servidor caseiro.
-4. Validacao do worker `celery` conectado ao Redis e teste real de geracao/verificacao de dump com `scripts/backup_postgres.sh` no armazenamento do servidor.
+A execucao real do deploy em servidor Ubuntu de producao (por exemplo, em AWS, Oracle Cloud ou ambiente equivalente) nao constitui bloqueio da Fase 09 e sera realizada posteriormente como **operacao pos-planos**, somente depois que todos os planos forem concluidos, aplicando o checklist operacional ja definido no runbook:
+
+1. Provisionamento de `.env.prod` com segredos reais (`chmod 600`) e subida de `docker-compose.prod.yml` no servidor Ubuntu de producao.
+2. Execucao de `migrate --noinput` e `collectstatic --noinput` no ambiente de producao e verificacao de estaticos do Django Admin via WhiteNoise.
+3. Validacao de `GET /api/v1/health/` retornando `HTTP 200` (`app`, `database` e `redis` = `ok`) localmente (`127.0.0.1`) e externamente via HTTPS no proxy reverso/tunel do servidor de producao.
+4. Validacao do worker `celery` conectado ao Redis e execucao de dump real com `scripts/backup_postgres.sh` no armazenamento do servidor.
 
 ---
 
@@ -454,7 +456,8 @@ Ela nao e opcional se voce pretende:
 Apos concluir esta fase:
 
 - a evolucao funcional de produto segue na [Etapa 10 — Roadmap de Produto](../backlog/etapa-10-roadmap-de-produto.md);
-- automacoes de entrega e infraestrutura — **CD/deploy automatizado**, **push automatico de imagem**, **rollback automatizado** e **infraestrutura como codigo (IaC)** — permanecem registradas como **backlog futuro** de engenharia, a serem planejadas apenas quando a operacao manual em servidor caseiro deixar de ser suficiente.
+- a execucao real da publicacao manual em servidor Ubuntu (AWS, Oracle Cloud ou equivalente) fica programada como operacao pos-planos apos a conclusao de todos os planos;
+- automacoes de entrega e infraestrutura — **CD/deploy automatizado**, **push automatico de imagem**, **rollback automatizado** e **infraestrutura como codigo (IaC)** — permanecem registradas como **backlog futuro** de engenharia, a serem planejadas apenas quando a operacao manual em servidor de producao deixar de ser suficiente.
 
 ---
 
@@ -466,6 +469,6 @@ Apos concluir esta fase:
 - [x] configurar logs e observabilidade basica
 - [x] padronizar tratamento de erros
 - [x] revisar settings de producao, Gunicorn e Docker/Compose
-- [x] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro
-- [x] documentar deploy manual (atualizacao, reinicio, migracao e rollback manual)
-- [ ] validar publicacao manual do backend em servidor caseiro
+- [x] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) em servidor de producao
+- [x] documentar deploy manual em servidor Ubuntu (atualizacao, reinicio, migracao e rollback manual)
+- [x] preparar artefatos e checklist pos-deploy para servidor de producao (execucao real em Ubuntu/AWS/Oracle como operacao pos-planos)
