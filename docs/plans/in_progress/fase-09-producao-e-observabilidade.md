@@ -5,8 +5,8 @@
     - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
     - **Observabilidade:** `LOGGING` estruturado no Django com correlacao via `X-Request-ID` e filtro de dados sensiveis, logs nos fluxos criticos (`payments`, `scheduling`, webhooks e `notifications`/tasks) e endpoint `GET /api/v1/health/` validando aplicacao, PostgreSQL e Redis.
     - **Hardening de producao:** `app/settings.py` endurecido com validacao fail-fast em `app/config.py` para `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECURE_PROXY_SSL_HEADER` opcional, redirecionamento/cookies/headers SSL/HSTS, `STATIC_ROOT`/`MEDIA_ROOT`, configuracao resiliente de PostgreSQL (`CONN_MAX_AGE`, `CONN_HEALTH_CHECKS`, `connect_timeout`, `sslmode` opcional) e testes automatizados de configuracao; CORS mantido desabilitado enquanto nao houver frontend separado.
-    - **Deploy manual (infraestrutura pronta):** `Dockerfile` atualizado para rodar com usuario nao-root e Gunicorn, `WhiteNoise` configurado para estaticos, `docker-compose.prod.yml` com `restart: unless-stopped`, healthchecks, rotacao de logs e rede interna isolada, `.env.prod.example` e scripts `scripts/backup_postgres.sh` / `scripts/restore_postgres.sh`.
-    - **Pendente:** documentacao final do runbook completo de deploy manual/rollback e validacao da publicacao no servidor caseiro (`docs/phase09-closeout`).
+    - **Deploy manual (infraestrutura e runbook prontos):** `Dockerfile` atualizado para rodar com usuario nao-root e Gunicorn, `WhiteNoise` configurado para estaticos, `docker-compose.prod.yml` com `restart: unless-stopped`, healthchecks, rotacao de logs e rede interna isolada, `.env.prod.example`, scripts `scripts/backup_postgres.sh` / `scripts/restore_postgres.sh` e runbook operacional completo em [Deploy manual em servidor caseiro](../../production-deploy.md).
+    - **Pendente para conclusao definitiva da fase (bloqueio externo ao repositorio):** execucao e validacao real da publicacao manual do backend no servidor caseiro fisico/alvo (com `.env.prod` real, proxy reverso/HTTPS na borda, smoke test de `/api/v1/health/`, worker Celery e ciclo real de backup/restauracao). Por esse motivo, este plano permanece em `docs/plans/in_progress/`.
 
 ## Escopo da fase
 
@@ -392,14 +392,14 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 
 - [x] criar pipeline de CI no GitHub
 - [x] validar lint, migracoes, checks e testes com cobertura no CI
-- [ ] documentar deploy manual em servidor caseiro (atualizacao, migracao, reinicio e rollback manual)
+- [x] documentar deploy manual em servidor caseiro (atualizacao, migracao, reinicio e rollback manual)
 - [ ] validar publicacao manual do backend no servidor caseiro
 
 ### Documentacao
 
 - [x] documentar setup local
 - [x] documentar comandos operacionais locais
-- [ ] documentar runbook de deploy manual, backup e rollback em servidor caseiro
+- [x] documentar runbook de deploy manual, backup e rollback em servidor caseiro
 
 ---
 
@@ -413,6 +413,15 @@ A fase estara concluida quando:
 - o procedimento de deploy manual em servidor caseiro — incluindo configuracao, proxy/HTTPS (se aplicavel), backup, atualizacao, reinicio, migracao e rollback manual — estiver documentado e validado
 - o sistema puder ser publicado e operado manualmente no servidor caseiro com seguranca basica
 - todas as entregas da sequencia de branches e PRs pequenos estiverem validadas e integradas em ordem, encerrando a fase em `docs/phase09-closeout`
+
+### Bloqueios restantes para mover para `completed/`
+
+Todas as entregas de codigo, testes, CI, hardening, infraestrutura Docker/Gunicorn e documentacao operacional ([Deploy manual em servidor caseiro](../../production-deploy.md)) desta fase estao concluidas no repositorio. A Fase 09 permanece em `docs/plans/in_progress/` exclusivamente ate a comprovacao operacional no servidor caseiro real dos seguintes pontos:
+
+1. Provisionamento de `.env.prod` com segredos reais (`chmod 600`) e subida de `docker-compose.prod.yml` no servidor caseiro.
+2. Execucao de `migrate --noinput` e `collectstatic --noinput` em ambiente real e verificacao de estaticos do Django Admin via WhiteNoise.
+3. Validacao de `GET /api/v1/health/` retornando `HTTP 200` (`app`, `database` e `redis` = `ok`) localmente (`127.0.0.1`) e externamente via HTTPS no proxy reverso/tunel do servidor caseiro.
+4. Validacao do worker `celery` conectado ao Redis e teste real de geracao/verificacao de dump com `scripts/backup_postgres.sh` no armazenamento do servidor.
 
 ---
 
@@ -458,5 +467,5 @@ Apos concluir esta fase:
 - [x] padronizar tratamento de erros
 - [x] revisar settings de producao, Gunicorn e Docker/Compose
 - [x] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro
-- [ ] documentar deploy manual (atualizacao, reinicio, migracao e rollback manual)
+- [x] documentar deploy manual (atualizacao, reinicio, migracao e rollback manual)
 - [ ] validar publicacao manual do backend em servidor caseiro
