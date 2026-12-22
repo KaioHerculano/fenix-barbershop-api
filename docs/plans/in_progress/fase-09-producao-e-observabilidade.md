@@ -5,7 +5,8 @@
     - **Decisao de entrega:** CD/deploy automatizado nao sera implementado nesta fase (registrado como backlog futuro). O alvo atual e um deploy manual, documentado e seguro em servidor caseiro.
     - **Observabilidade:** `LOGGING` estruturado no Django com correlacao via `X-Request-ID` e filtro de dados sensiveis, logs nos fluxos criticos (`payments`, `scheduling`, webhooks e `notifications`/tasks) e endpoint `GET /api/v1/health/` validando aplicacao, PostgreSQL e Redis.
     - **Hardening de producao:** `app/settings.py` endurecido com validacao fail-fast em `app/config.py` para `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SECURE_PROXY_SSL_HEADER` opcional, redirecionamento/cookies/headers SSL/HSTS, `STATIC_ROOT`/`MEDIA_ROOT`, configuracao resiliente de PostgreSQL (`CONN_MAX_AGE`, `CONN_HEALTH_CHECKS`, `connect_timeout`, `sslmode` opcional) e testes automatizados de configuracao; CORS mantido desabilitado enquanto nao houver frontend separado.
-    - **Pendente:** preparacao de Gunicorn e Docker/Compose de producao para servidor caseiro (com rotina de backup e proxy/HTTPS se aplicavel) e documentacao operacional completa (atualizacao, reinicio, migracao e rollback manual).
+    - **Deploy manual (infraestrutura pronta):** `Dockerfile` atualizado para rodar com usuario nao-root e Gunicorn, `WhiteNoise` configurado para estaticos, `docker-compose.prod.yml` com `restart: unless-stopped`, healthchecks, rotacao de logs e rede interna isolada, `.env.prod.example` e scripts `scripts/backup_postgres.sh` / `scripts/restore_postgres.sh`.
+    - **Pendente:** documentacao final do runbook completo de deploy manual/rollback e validacao da publicacao no servidor caseiro (`docs/phase09-closeout`).
 
 ## Escopo da fase
 
@@ -381,10 +382,10 @@ Essa fase fecha com um guia pratico de operacao para evitar improviso ou depende
 ### Producao
 
 - [x] revisar settings de producao
-- [ ] adicionar e configurar Gunicorn e Docker/Compose de producao
+- [x] adicionar e configurar Gunicorn e Docker/Compose de producao
 - [x] validar variaveis de ambiente e segredos
-- [ ] preparar PostgreSQL, Redis, Celery e proxy/HTTPS (se aplicavel)
-- [ ] definir rotina basica de logs e backup no servidor caseiro
+- [x] preparar PostgreSQL, Redis, Celery e proxy/HTTPS (se aplicavel)
+- [x] definir rotina basica de logs e backup no servidor caseiro
 - [x] revisar seguranca basica
 
 ### CI e deploy manual
@@ -455,7 +456,7 @@ Apos concluir esta fase:
 - [x] manter CI no GitHub (lint, migracoes, testes e cobertura)
 - [x] configurar logs e observabilidade basica
 - [x] padronizar tratamento de erros
-- [ ] revisar settings de producao, Gunicorn e Docker/Compose
-- [ ] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro
+- [x] revisar settings de producao, Gunicorn e Docker/Compose
+- [x] definir rotina de logs, backup e proxy/HTTPS (se aplicavel) no servidor caseiro
 - [ ] documentar deploy manual (atualizacao, reinicio, migracao e rollback manual)
 - [ ] validar publicacao manual do backend em servidor caseiro

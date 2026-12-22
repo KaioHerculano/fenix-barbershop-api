@@ -42,3 +42,30 @@ http://localhost:8000/api/docs/
 http://localhost:8000/api/redoc/
 http://localhost:8000/api/schema/
 ```
+
+## Producao em servidor caseiro (`docker-compose.prod.yml`)
+
+Para publicar em ambiente de producao sem `runserver` e sem expor portas de banco/Redis:
+
+1. Copie `.env.prod.example` para `.env.prod` no servidor e preencha segredos reais (`SECRET_KEY`, `POSTGRES_PASSWORD`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` e chaves de integracao).
+2. Suba os servicos com Gunicorn + WhiteNoise + PostgreSQL + Redis + Celery:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec web python manage.py migrate --noinput
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec web python manage.py collectstatic --noinput
+```
+
+3. Consulte logs e saude da API:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f web celery
+curl -fsS -H "Host: api.seudominio.com.br" -H "X-Forwarded-Proto: https" http://127.0.0.1:8000/api/v1/health/
+```
+
+4. Backup e restauracao do PostgreSQL:
+
+```bash
+./scripts/backup_postgres.sh
+./scripts/restore_postgres.sh ./backups/fenix_db_YYYYMMDD_HHMMSS.sql.gz
+```

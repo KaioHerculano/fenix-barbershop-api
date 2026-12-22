@@ -16,7 +16,10 @@ services:
       - "6379:6379"
 
   web:
-    build: .
+    build:
+      context: .
+      args:
+        INSTALL_DEV: "true"
     command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
     volumes:
       - .:/app
@@ -32,7 +35,10 @@ services:
       - redis
 
   celery:
-    build: .
+    build:
+      context: .
+      args:
+        INSTALL_DEV: "true"
     command: celery -A app worker -l info
     volumes:
       - .:/app

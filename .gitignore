@@ -5,6 +5,10 @@ __pycache__/
 
 # Env
 .env
+.env.prod
+
+# Backups
+backups/
 
 # Django
 db.sqlite3
