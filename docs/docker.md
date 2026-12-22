@@ -69,3 +69,5 @@ curl -fsS -H "Host: api.seudominio.com.br" -H "X-Forwarded-Proto: https" http://
 ./scripts/backup_postgres.sh
 ./scripts/restore_postgres.sh ./backups/fenix_db_YYYYMMDD_HHMMSS.sql.gz
 ```
+
+Para o procedimento operacional completo — incluindo pre-requisitos, permissoes de `.env.prod`, proxy reverso/HTTPS, rotacao de logs, atualizacao controlada, reinicio, rollback manual e checklist pos-deploy — consulte o runbook [Deploy manual em servidor caseiro](production-deploy.md).

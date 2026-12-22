@@ -56,6 +56,10 @@ Em producao (`DEBUG=False`), a API tambem restringe o DRF ao `JSONRenderer` (des
 
 CORS nao esta habilitado no projeto porque ainda nao existe um frontend browser separado em producao. Manter CORS desabilitado reduz a superficie de exposicao ate que um frontend dedicado seja publicado.
 
+### Operacao e deploy manual
+
+O passo a passo para preparar `.env.prod` no servidor caseiro, validar inicializacao e operar Docker Compose + Gunicorn esta documentado em [Deploy manual em servidor caseiro](production-deploy.md).
+
 ## Modo desenvolvimento para convites
 
 Quando `DEBUG=True` e `RESEND_API_KEY` nao esta configurada, a rota de criacao de convite retorna `dev_invitation_url`.

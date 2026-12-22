@@ -33,6 +33,7 @@ nav:
       - Modelagem atual: domain-model.md
       - Notificacoes: notifications.md
       - Docker e operacao local: docker.md
+      - Deploy manual em producao: production-deploy.md
       - Testes e qualidade: tests.md
       - Roadmap: roadmap.md
       - Referencia OpenAPI: openapi.md

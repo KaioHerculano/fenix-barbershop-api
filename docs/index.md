@@ -38,3 +38,4 @@ A Fenix BarberShop API e o backend do ecossistema de barbearias da Fenix. A apli
 - Redoc: `/api/redoc/`
 - OpenAPI JSON: `/api/schema/`
 - Documentacao MkDocs: porta `8001` no Docker Compose
+- Runbook de producao: [Deploy manual em servidor caseiro](production-deploy.md)
