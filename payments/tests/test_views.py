@@ -1,7 +1,11 @@
+from unittest.mock import MagicMock, patch
+
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from payments.gateways.base import PaymentGatewayTransientError
 from payments.models import Payment, PaymentWebhookEvent
 from payments.services import create_payment_for_appointment
 from payments.tests.factories import FakeData
@@ -166,4 +170,45 @@ class PaymentAPITests(APITestCase):
                 provider_event_id="api-event-repeat-1"
             ).count(),
             1,
+        )
+
+    def test_create_payment_returns_409_when_charge_is_already_in_progress(self):
+        Payment.objects.create(
+            user=self.customer,
+            appointment=self.appointment,
+            amount=self.service.price,
+            status=Payment.Status.INITIATED,
+            idempotency_key="api-in-progress-key",
+            charge_attempt_started_at=timezone.now(),
+        )
+        self.client.force_authenticate(user=self.customer)
+
+        response = self.client.post(
+            reverse("payment-create"),
+            {"appointment_id": str(self.appointment.id)},
+            HTTP_IDEMPOTENCY_KEY="api-in-progress-key",
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["error"]["code"], "conflict")
+
+    def test_create_payment_returns_502_on_transient_gateway_error(self):
+        failing_gateway = MagicMock()
+        failing_gateway.create_pix_charge.side_effect = PaymentGatewayTransientError()
+        self.client.force_authenticate(user=self.customer)
+
+        with patch(
+            "payments.services.get_payment_gateway", return_value=failing_gateway
+        ):
+            response = self.client.post(
+                reverse("payment-create"),
+                {"appointment_id": str(self.appointment.id)},
+                HTTP_IDEMPOTENCY_KEY="api-transient-502-key",
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
+        self.assertEqual(
+            response.data["error"]["code"], "payment_gateway_unavailable"
         )

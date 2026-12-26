@@ -167,8 +167,8 @@ Existe uma **condição de corrida clássica** quando a Transação 1 já libero
 4. **Etapa 4 — Suíte de testes (`payments/tests/`):** rodar toda a suíte (unitários + concorrência em PostgreSQL) e validar contrato OpenAPI (`GET /api/schema/`) para eventual `pnpm openapi:sync` no frontend.
 
 ### Critérios Objetivos de Conclusão
-- [ ] Nenhuma chamada HTTP externa (`urlopen` / gateway) executa dentro de `transaction.atomic()`.
-- [ ] `IntegrityError` isolado por savepoint sem `TransactionManagementError` no PostgreSQL.
-- [ ] `Idempotency-Key` reutilizada para `appointment_id` diferente é rejeitada com `400`.
-- [ ] Timeout ou crash após criação no Mercado Pago recupera o mesmo pagamento na tentativa seguinte via `X-Idempotency-Key` sem gerar cobrança duplicada.
-- [ ] Webhook recebido antes do COMMIT 2 confirma o pagamento via `external_reference` e nunca é sobrescrito para `PENDING`.
+- [x] Nenhuma chamada HTTP externa (`urlopen` / gateway) executa dentro de `transaction.atomic()`.
+- [x] `IntegrityError` isolado por savepoint sem `TransactionManagementError` no PostgreSQL.
+- [x] `Idempotency-Key` reutilizada para `appointment_id` diferente é rejeitada com `400`.
+- [x] Timeout ou crash após criação no Mercado Pago recupera o mesmo pagamento na tentativa seguinte via `X-Idempotency-Key` sem gerar cobrança duplicada.
+- [x] Webhook recebido antes do COMMIT 2 confirma o pagamento via `external_reference` e nunca é sobrescrito para `PENDING`.

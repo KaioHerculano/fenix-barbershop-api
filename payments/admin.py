@@ -50,6 +50,7 @@ class PaymentAdmin(admin.ModelAdmin):
         "payment_code",
         "qr_code_base64",
         "provider_payload",
+        "charge_attempt_started_at",
         "expires_at",
         "paid_at",
         "created_at",

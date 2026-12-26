@@ -41,4 +41,5 @@ class InternalPaymentGateway(PaymentGateway):
             provider_status=provider_status,
             paid=provider_status == "paid",
             raw_payload=dict(payload),
+            external_reference=str(payload.get("external_reference", "")),
         )

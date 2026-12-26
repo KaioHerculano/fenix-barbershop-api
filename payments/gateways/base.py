@@ -3,6 +3,24 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from rest_framework import status
+from rest_framework.exceptions import APIException, ValidationError
+
+
+class PaymentGatewayDefinitiveError(ValidationError):
+    """Raised when the gateway definitively rejects a request (no charge created)."""
+
+
+class PaymentGatewayTransientError(APIException):
+    """Raised when the gateway call outcome is unknown due to network/5xx errors."""
+
+    status_code = status.HTTP_502_BAD_GATEWAY
+    default_code = "payment_gateway_unavailable"
+    default_detail = (
+        "Nao foi possivel confirmar a criacao do pagamento no gateway. "
+        "Tente novamente em instantes."
+    )
+
 
 @dataclass(frozen=True)
 class PixChargeRequest:
@@ -38,6 +56,7 @@ class PaymentWebhookResult:
     paid: bool
     raw_payload: dict[str, Any]
     paid_at: datetime | None = None
+    external_reference: str = ""
 
 
 class PaymentGateway:

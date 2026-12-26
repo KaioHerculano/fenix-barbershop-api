@@ -39,6 +39,8 @@ payment_create_schema = extend_schema(
         400: error_response("Agendamento invalido ou pagamento nao permitido."),
         401: error_response("Usuario nao autenticado."),
         404: error_response("Agendamento nao encontrado."),
+        409: error_response("Pagamento ja em processamento para este agendamento."),
+        502: error_response("Falha temporaria ao comunicar com o gateway de pagamento."),
     },
     examples=[
         OpenApiExample(

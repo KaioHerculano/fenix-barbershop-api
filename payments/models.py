@@ -7,6 +7,7 @@ from django.db.models import Q
 
 class Payment(models.Model):
     class Status(models.TextChoices):
+        INITIATED = "initiated", "Initiated"
         PENDING = "pending", "Pending"
         PAID = "paid", "Paid"
         FAILED = "failed", "Failed"
@@ -16,7 +17,7 @@ class Payment(models.Model):
         INTERNAL = "internal", "Internal"
         MERCADO_PAGO = "mercado_pago", "Mercado Pago"
 
-    ACTIVE_STATUSES = [Status.PENDING]
+    ACTIVE_STATUSES = [Status.INITIATED, Status.PENDING]
 
     class Method(models.TextChoices):
         PIX = "pix", "Pix"
@@ -54,6 +55,7 @@ class Payment(models.Model):
     payment_code = models.TextField(blank=True)
     qr_code_base64 = models.TextField(blank=True)
     provider_payload = models.JSONField(default=dict, blank=True)
+    charge_attempt_started_at = models.DateTimeField(blank=True, null=True)
     expires_at = models.DateTimeField(blank=True, null=True)
     paid_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -76,7 +78,7 @@ class Payment(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["appointment"],
-                condition=Q(status="pending"),
+                condition=Q(status__in=["initiated", "pending"]),
                 name="unique_pending_payment_per_appointment",
             ),
         ]
