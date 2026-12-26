@@ -13,6 +13,8 @@ from rest_framework.exceptions import ValidationError
 
 from payments.gateways.base import (
     PaymentGateway,
+    PaymentGatewayDefinitiveError,
+    PaymentGatewayTransientError,
     PaymentWebhookResult,
     PixChargeRequest,
     PixChargeResult,
@@ -20,6 +22,8 @@ from payments.gateways.base import (
 from payments.models import Payment
 
 logger = logging.getLogger(__name__)
+
+DEFINITIVE_HTTP_STATUSES = {400, 401, 403, 422}
 
 
 class MercadoPagoPaymentGateway(PaymentGateway):
@@ -98,6 +102,7 @@ class MercadoPagoPaymentGateway(PaymentGateway):
                 "payment": provider_payment,
             },
             paid_at=paid_at,
+            external_reference=str(provider_payment.get("external_reference") or ""),
         )
 
     def post(self, path, payload, idempotency_key):
@@ -140,14 +145,16 @@ class MercadoPagoPaymentGateway(PaymentGateway):
                 path,
                 exc.code,
             )
-            raise ValidationError({"provider": detail}) from exc
-        except URLError:
+            if exc.code in DEFINITIVE_HTTP_STATUSES:
+                raise PaymentGatewayDefinitiveError({"provider": detail}) from exc
+            raise PaymentGatewayTransientError() from exc
+        except (URLError, TimeoutError) as exc:
             logger.exception(
                 "Mercado Pago API network error: method=%s path=%s",
                 method,
                 path,
             )
-            raise
+            raise PaymentGatewayTransientError() from exc
 
     def validate_signature(self, headers, provider_payment_id):
         if not self.webhook_secret:

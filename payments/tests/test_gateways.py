@@ -1,12 +1,18 @@
 import hashlib
 import hmac
+import io
 from decimal import Decimal
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 from django.test import TestCase, override_settings
 from rest_framework.exceptions import ValidationError
 
-from payments.gateways.base import PixChargeRequest
+from payments.gateways.base import (
+    PaymentGatewayDefinitiveError,
+    PaymentGatewayTransientError,
+    PixChargeRequest,
+)
 from payments.gateways.mercado_pago import MercadoPagoPaymentGateway
 from payments.models import Payment
 from payments.tests.factories import FakeHTTPResponse
@@ -74,6 +80,7 @@ class MercadoPagoGatewayTests(TestCase):
         response_payload = {
             "id": 123456,
             "status": "approved",
+            "external_reference": "payment-uuid-123",
             "date_approved": "2026-07-26T12:00:00-04:00",
         }
 
@@ -92,6 +99,7 @@ class MercadoPagoGatewayTests(TestCase):
         self.assertTrue(result.paid)
         self.assertEqual(result.provider_payment_id, data_id)
         self.assertEqual(result.provider_status, "approved")
+        self.assertEqual(result.external_reference, "payment-uuid-123")
 
     @override_settings(
         MERCADO_PAGO_ACCESS_TOKEN="APP_USR-test",
@@ -120,3 +128,77 @@ class MercadoPagoGatewayTests(TestCase):
             "payments.gateways.mercado_pago.urlopen",
             return_value=FakeHTTPResponse(payload),
         )
+
+    @override_settings(MERCADO_PAGO_ACCESS_TOKEN="APP_USR-test")
+    def test_classifies_422_as_definitive_gateway_error(self):
+        gateway = MercadoPagoPaymentGateway()
+        http_error = HTTPError(
+            url="https://api.mercadopago.com/v1/payments",
+            code=422,
+            msg="Unprocessable Entity",
+            hdrs=None,
+            fp=io.BytesIO(b'{"message": "Invalid payer email"}'),
+        )
+
+        with patch(
+            "payments.gateways.mercado_pago.urlopen",
+            side_effect=http_error,
+        ):
+            with self.assertRaises(PaymentGatewayDefinitiveError):
+                gateway.create_pix_charge(
+                    PixChargeRequest(
+                        payment_id="payment-id",
+                        idempotency_key="idempotency-key",
+                        amount=Decimal("50.00"),
+                        description="Servico",
+                        payer_email="invalid@example.com",
+                        notification_url="https://api.test/api/v1/payments/webhook/",
+                    )
+                )
+
+    @override_settings(MERCADO_PAGO_ACCESS_TOKEN="APP_USR-test")
+    def test_classifies_500_as_transient_gateway_error(self):
+        gateway = MercadoPagoPaymentGateway()
+        http_error = HTTPError(
+            url="https://api.mercadopago.com/v1/payments",
+            code=500,
+            msg="Internal Server Error",
+            hdrs=None,
+            fp=io.BytesIO(b'{"message": "temporary error"}'),
+        )
+
+        with patch(
+            "payments.gateways.mercado_pago.urlopen",
+            side_effect=http_error,
+        ):
+            with self.assertRaises(PaymentGatewayTransientError):
+                gateway.create_pix_charge(
+                    PixChargeRequest(
+                        payment_id="payment-id",
+                        idempotency_key="idempotency-key",
+                        amount=Decimal("50.00"),
+                        description="Servico",
+                        payer_email="cliente@example.com",
+                        notification_url="https://api.test/api/v1/payments/webhook/",
+                    )
+                )
+
+    @override_settings(MERCADO_PAGO_ACCESS_TOKEN="APP_USR-test")
+    def test_classifies_url_error_and_timeout_as_transient_gateway_error(self):
+        gateway = MercadoPagoPaymentGateway()
+        charge_request = PixChargeRequest(
+            payment_id="payment-id",
+            idempotency_key="idempotency-key",
+            amount=Decimal("50.00"),
+            description="Servico",
+            payer_email="cliente@example.com",
+            notification_url="https://api.test/api/v1/payments/webhook/",
+        )
+
+        for error in (URLError("network down"), TimeoutError("timed out")):
+            with patch(
+                "payments.gateways.mercado_pago.urlopen",
+                side_effect=error,
+            ):
+                with self.assertRaises(PaymentGatewayTransientError):
+                    gateway.create_pix_charge(charge_request)

@@ -1,21 +1,30 @@
 import logging
-from uuid import uuid4
+from datetime import timedelta
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from app.exceptions import ConflictError
 from notifications.tasks import send_appointment_confirmation_email
 from payments.gateways import get_payment_gateway
-from payments.gateways.base import PixChargeRequest
+from payments.gateways.base import (
+    PaymentGatewayDefinitiveError,
+    PaymentGatewayTransientError,
+    PixChargeRequest,
+)
 from payments.models import Payment, PaymentWebhookEvent
 from scheduling.models import Appointment
 
 logger = logging.getLogger(__name__)
+
+PAYMENT_CHARGE_LEASE_SECONDS = 25
 
 
 def build_payment_idempotency_key():
@@ -28,6 +37,15 @@ def build_payment_notification_url():
     return (
         f"{settings.PAYMENT_WEBHOOK_BASE_URL.rstrip('/')}{reverse('payment-webhook')}"
     )
+
+
+def _parse_uuid(value):
+    if not value:
+        return None
+    try:
+        return UUID(str(value))
+    except (TypeError, ValueError):
+        return None
 
 
 def validate_appointment_payable(appointment):
@@ -57,7 +75,7 @@ def validate_appointment_payable(appointment):
         )
 
 
-def get_existing_payment_for_idempotency_key(user, idempotency_key):
+def get_existing_payment_for_idempotency_key(user, appointment_id, idempotency_key):
     if not idempotency_key:
         return None
 
@@ -75,12 +93,77 @@ def get_existing_payment_for_idempotency_key(user, idempotency_key):
             payment.id,
         )
         raise ValidationError({"idempotency_key": "Chave de idempotencia invalida."})
+    if str(payment.appointment_id) != str(appointment_id):
+        logger.warning(
+            "Payment idempotency_key rejected due to appointment mismatch: "
+            "user_id=%s payment_id=%s expected_appointment_id=%s received_appointment_id=%s",
+            user.id,
+            payment.id,
+            payment.appointment_id,
+            appointment_id,
+        )
+        raise ValidationError(
+            {
+                "idempotency_key": (
+                    "Chave de idempotencia nao corresponde ao agendamento informado."
+                )
+            }
+        )
     return payment
 
 
-def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
+def _try_acquire_charge_lease(payment_id):
+    now = timezone.now()
+    lease_expiry = now - timedelta(seconds=PAYMENT_CHARGE_LEASE_SECONDS)
+    updated = Payment.objects.filter(
+        id=payment_id,
+        status=Payment.Status.INITIATED,
+    ).filter(
+        Q(charge_attempt_started_at__isnull=True)
+        | Q(charge_attempt_started_at__lt=lease_expiry)
+    ).update(
+        charge_attempt_started_at=now,
+        updated_at=now,
+    )
+    return updated == 1
+
+
+def _handle_existing_active_payment(payment, appointment_id, log_message):
+    if payment.status == Payment.Status.PENDING and payment.provider_payment_id:
+        logger.info(
+            "%s: payment_id=%s appointment_id=%s",
+            log_message,
+            payment.id,
+            appointment_id,
+        )
+        return payment, False, False
+
+    if payment.status == Payment.Status.INITIATED:
+        if not _try_acquire_charge_lease(payment.id):
+            logger.info(
+                "Payment charge already in progress: payment_id=%s appointment_id=%s",
+                payment.id,
+                appointment_id,
+            )
+            raise ConflictError(
+                "Pagamento ja esta em processamento para este agendamento."
+            )
+        payment.refresh_from_db()
+        logger.info(
+            "Payment charge lease acquired for retry: payment_id=%s appointment_id=%s",
+            payment.id,
+            appointment_id,
+        )
+        return payment, False, True
+
+    return payment, False, not bool(payment.provider_payment_id)
+
+
+def _reserve_or_acquire_payment(user, appointment_id, idempotency_key=None):
     with transaction.atomic():
-        payment = get_existing_payment_for_idempotency_key(user, idempotency_key)
+        payment = get_existing_payment_for_idempotency_key(
+            user, appointment_id, idempotency_key
+        )
         if payment:
             logger.info(
                 "Payment creation idempotent hit: payment_id=%s appointment_id=%s user_id=%s",
@@ -88,7 +171,14 @@ def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
                 payment.appointment_id,
                 user.id,
             )
-            return payment, False
+            if payment.status == Payment.Status.INITIATED:
+                if not _try_acquire_charge_lease(payment.id):
+                    raise ConflictError(
+                        "Pagamento ja esta em processamento para este agendamento."
+                    )
+                payment.refresh_from_db()
+                return payment, False, True
+            return payment, False, False
 
         appointment = get_object_or_404(
             Appointment.objects.select_for_update().select_related(
@@ -102,25 +192,23 @@ def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
         )
         validate_appointment_payable(appointment)
 
-        existing_pending_payment = (
+        existing_active_payment = (
             Payment.objects.select_for_update()
             .filter(
                 appointment=appointment,
-                status=Payment.Status.PENDING,
+                status__in=Payment.ACTIVE_STATUSES,
             )
             .select_related(
                 "appointment", "appointment__service", "appointment__company"
             )
             .first()
         )
-        if existing_pending_payment:
-            logger.info(
-                "Payment creation reused existing pending payment: payment_id=%s appointment_id=%s",
-                existing_pending_payment.id,
+        if existing_active_payment:
+            return _handle_existing_active_payment(
+                existing_active_payment,
                 appointment.id,
+                "Payment creation reused existing active payment",
             )
-            ensure_payment_charge(existing_pending_payment)
-            return existing_pending_payment, False
 
         if Payment.objects.filter(
             appointment=appointment,
@@ -135,26 +223,21 @@ def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
             )
 
         try:
-            payment = Payment.objects.create(
-                user=user,
-                appointment=appointment,
-                amount=appointment.service.price,
-                idempotency_key=idempotency_key or build_payment_idempotency_key(),
-            )
-            ensure_payment_charge(payment)
-            logger.info(
-                "Payment created: payment_id=%s appointment_id=%s provider=%s status=%s",
-                payment.id,
-                appointment.id,
-                payment.provider,
-                payment.status,
-            )
-            return payment, True
+            with transaction.atomic():
+                payment = Payment.objects.create(
+                    user=user,
+                    appointment=appointment,
+                    amount=appointment.service.price,
+                    status=Payment.Status.INITIATED,
+                    charge_attempt_started_at=timezone.now(),
+                    idempotency_key=idempotency_key or build_payment_idempotency_key(),
+                )
+            return payment, True, True
         except IntegrityError:
             payment = (
                 Payment.objects.filter(
                     appointment=appointment,
-                    status=Payment.Status.PENDING,
+                    status__in=Payment.ACTIVE_STATUSES,
                 )
                 .select_related(
                     "appointment", "appointment__service", "appointment__company"
@@ -162,13 +245,11 @@ def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
                 .first()
             )
             if payment:
-                logger.warning(
-                    "Payment creation hit IntegrityError; reusing pending payment: payment_id=%s appointment_id=%s",
-                    payment.id,
+                return _handle_existing_active_payment(
+                    payment,
                     appointment.id,
+                    "Payment creation hit IntegrityError; reusing active payment",
                 )
-                ensure_payment_charge(payment)
-                return payment, False
             logger.exception(
                 "Payment creation failed with IntegrityError: appointment_id=%s",
                 appointment.id,
@@ -176,8 +257,35 @@ def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
             raise
 
 
+def create_payment_for_appointment(user, appointment_id, idempotency_key=None):
+    payment, created, needs_charge = _reserve_or_acquire_payment(
+        user, appointment_id, idempotency_key
+    )
+    if needs_charge:
+        payment = ensure_payment_charge(payment)
+    if created:
+        logger.info(
+            "Payment created: payment_id=%s appointment_id=%s provider=%s status=%s",
+            payment.id,
+            payment.appointment_id,
+            payment.provider,
+            payment.status,
+        )
+    return payment, created
+
+
+def _mark_payment_failed(payment_id):
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().filter(id=payment_id).first()
+        if not payment or payment.status != Payment.Status.INITIATED:
+            return
+        payment.status = Payment.Status.FAILED
+        payment.charge_attempt_started_at = None
+        payment.save(update_fields=["status", "charge_attempt_started_at", "updated_at"])
+
+
 def ensure_payment_charge(payment):
-    if payment.provider_payment_id:
+    if payment.provider_payment_id and payment.status != Payment.Status.INITIATED:
         return payment
 
     try:
@@ -191,6 +299,22 @@ def ensure_payment_charge(payment):
                 notification_url=build_payment_notification_url(),
             )
         )
+    except PaymentGatewayDefinitiveError:
+        logger.warning(
+            "Payment gateway definitively rejected charge creation: payment_id=%s appointment_id=%s",
+            payment.id,
+            payment.appointment_id,
+        )
+        _mark_payment_failed(payment.id)
+        raise
+    except PaymentGatewayTransientError:
+        logger.warning(
+            "Payment gateway transient failure; keeping INITIATED status for safe retry: "
+            "payment_id=%s appointment_id=%s",
+            payment.id,
+            payment.appointment_id,
+        )
+        raise
     except Exception:
         logger.exception(
             "Payment gateway charge creation failed: payment_id=%s appointment_id=%s",
@@ -199,7 +323,7 @@ def ensure_payment_charge(payment):
         )
         raise
 
-    apply_charge_result(payment, charge_result)
+    payment = apply_charge_result(payment, charge_result)
     logger.info(
         "Payment gateway charge created: payment_id=%s provider=%s provider_payment_id=%s",
         payment.id,
@@ -210,27 +334,64 @@ def ensure_payment_charge(payment):
 
 
 def apply_charge_result(payment, charge_result):
-    payment.provider = charge_result.provider
-    payment.provider_payment_id = charge_result.provider_payment_id
-    payment.payment_method = charge_result.payment_method
-    payment.checkout_url = charge_result.checkout_url
-    payment.payment_code = charge_result.payment_code
-    payment.qr_code_base64 = charge_result.qr_code_base64
-    payment.provider_payload = charge_result.provider_payload
-    payment.expires_at = charge_result.expires_at
-    payment.save(
-        update_fields=[
-            "provider",
-            "provider_payment_id",
-            "payment_method",
-            "checkout_url",
-            "payment_code",
-            "qr_code_base64",
-            "provider_payload",
-            "expires_at",
-            "updated_at",
-        ]
+    with transaction.atomic():
+        locked_payment = Payment.objects.select_for_update().get(id=payment.id)
+        update_fields = ["charge_attempt_started_at", "updated_at"]
+        locked_payment.charge_attempt_started_at = None
+
+        if not locked_payment.provider_payment_id:
+            locked_payment.provider = charge_result.provider
+            locked_payment.provider_payment_id = charge_result.provider_payment_id
+            update_fields.extend(["provider", "provider_payment_id"])
+
+        if not locked_payment.payment_method:
+            locked_payment.payment_method = charge_result.payment_method
+            update_fields.append("payment_method")
+        if not locked_payment.checkout_url and charge_result.checkout_url:
+            locked_payment.checkout_url = charge_result.checkout_url
+            update_fields.append("checkout_url")
+        if not locked_payment.payment_code and charge_result.payment_code:
+            locked_payment.payment_code = charge_result.payment_code
+            update_fields.append("payment_code")
+        if not locked_payment.qr_code_base64 and charge_result.qr_code_base64:
+            locked_payment.qr_code_base64 = charge_result.qr_code_base64
+            update_fields.append("qr_code_base64")
+        if locked_payment.expires_at is None and charge_result.expires_at is not None:
+            locked_payment.expires_at = charge_result.expires_at
+            update_fields.append("expires_at")
+
+        if locked_payment.status == Payment.Status.INITIATED:
+            locked_payment.status = Payment.Status.PENDING
+            locked_payment.provider_payload = charge_result.provider_payload
+            update_fields.extend(["status", "provider_payload"])
+        elif locked_payment.status != Payment.Status.PAID:
+            locked_payment.provider_payload = charge_result.provider_payload
+            update_fields.append("provider_payload")
+
+        locked_payment.save(update_fields=update_fields)
+        return locked_payment
+
+
+def _find_payment_for_webhook(webhook_result):
+    payment = (
+        Payment.objects.select_for_update()
+        .filter(
+            provider=webhook_result.provider,
+            provider_payment_id=webhook_result.provider_payment_id,
+        )
+        .first()
     )
+    if payment:
+        return payment
+
+    external_ref_uuid = _parse_uuid(webhook_result.external_reference)
+    if external_ref_uuid:
+        return (
+            Payment.objects.select_for_update()
+            .filter(id=external_ref_uuid)
+            .first()
+        )
+    return None
 
 
 def process_payment_webhook(payload, headers=None, query_params=None, provider=None):
@@ -285,14 +446,7 @@ def process_payment_webhook(payload, headers=None, query_params=None, provider=N
             )
             return event, False
 
-        payment = (
-            Payment.objects.select_for_update()
-            .filter(
-                provider=webhook_result.provider,
-                provider_payment_id=webhook_result.provider_payment_id,
-            )
-            .first()
-        )
+        payment = _find_payment_for_webhook(webhook_result)
         if not payment:
             logger.warning(
                 "Payment webhook references unknown payment: provider=%s event_id=%s provider_payment_id=%s",
@@ -302,15 +456,23 @@ def process_payment_webhook(payload, headers=None, query_params=None, provider=N
             )
             raise Http404("No Payment matches the given query.")
 
-        if webhook_result.paid and payment.status == Payment.Status.PENDING:
+        if webhook_result.paid and payment.status in Payment.ACTIVE_STATUSES:
+            payment.provider = webhook_result.provider
+            payment.provider_payment_id = (
+                payment.provider_payment_id or webhook_result.provider_payment_id
+            )
             payment.status = Payment.Status.PAID
             payment.paid_at = webhook_result.paid_at or timezone.now()
             payment.provider_payload = webhook_result.raw_payload
+            payment.charge_attempt_started_at = None
             payment.save(
                 update_fields=[
+                    "provider",
+                    "provider_payment_id",
                     "status",
                     "paid_at",
                     "provider_payload",
+                    "charge_attempt_started_at",
                     "updated_at",
                 ]
             )
@@ -375,5 +537,9 @@ def confirm_paid_appointment(appointment):
 def cancel_pending_payments_for_appointment(appointment):
     return Payment.objects.filter(
         appointment=appointment,
-        status=Payment.Status.PENDING,
-    ).update(status=Payment.Status.CANCELLED, updated_at=timezone.now())
+        status__in=Payment.ACTIVE_STATUSES,
+    ).update(
+        status=Payment.Status.CANCELLED,
+        charge_attempt_started_at=None,
+        updated_at=timezone.now(),
+    )
