@@ -44,6 +44,7 @@ nav:
           - Fase 09 — Producao e Observabilidade: plans/completed/fase-09-producao-e-observabilidade.md
       - Backlog:
           - Etapa 10 — Roadmap de Produto: plans/backlog/etapa-10-roadmap-de-produto.md
+          - Pagamentos Assincronos (Reconciliacao e Expiracao): plans/backlog/backend-payments-async-tasks-plan.md
 
 plugins:
   - search
