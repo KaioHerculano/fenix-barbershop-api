@@ -55,7 +55,7 @@ Evoluir a `barberflow-api` em PRs pequenos e incrementais para desbloquear no fr
    | `id` | `UUIDField` | PK (`default=uuid.uuid4`, `editable=False`) | Identificador único |
    | `name` | `CharField(255)` | Obrigatório | Nome oficial da barbearia |
    | `slug` | `SlugField(100)` | `unique=True` | Slug público na URL |
-   | `description` | `TextField` | `blank=True, default=""` | Bio curta da barbearia |
+   | `description` | `TextField(max_length=500)` | `blank=True, default=""` | Bio curta da barbearia |
    | `whatsapp` | `CharField(20)` | `blank=True, default=""`, normalizado (`55` + 10–11 dígitos) | Contato comercial (`wa.me`) |
    | `zip_code` | `CharField(9)` | `blank=True, default=""`, formato `XXXXX-XXX` | CEP |
    | `address` | `CharField(255)` | `blank=True, default=""` | Logradouro/número |

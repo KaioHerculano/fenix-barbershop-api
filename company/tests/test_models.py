@@ -101,6 +101,7 @@ class CompanyModelValidationTests(TestCase):
         invalid_company = Company(
             name="Inválida",
             slug="invalida",
+            description="a" * 501,
             whatsapp="123",
             zip_code="123",
             google_maps_url="http://evil.com/fake",
@@ -108,6 +109,7 @@ class CompanyModelValidationTests(TestCase):
         )
         with self.assertRaises(ValidationError) as ctx:
             invalid_company.full_clean()
+        self.assertIn("description", ctx.exception.message_dict)
         self.assertIn("whatsapp", ctx.exception.message_dict)
         self.assertIn("zip_code", ctx.exception.message_dict)
         self.assertIn("google_maps_url", ctx.exception.message_dict)

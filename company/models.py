@@ -4,6 +4,7 @@ from hashlib import sha256
 from secrets import token_urlsafe
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator
 from django.db import models
 from django.utils import timezone
 
@@ -50,7 +51,12 @@ class Company(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(unique=True, max_length=100)
-    description = models.TextField(blank=True, default="")
+    description = models.TextField(
+        max_length=500,
+        validators=[MaxLengthValidator(500)],
+        blank=True,
+        default="",
+    )
     whatsapp = models.CharField(max_length=20, blank=True, default="")
     zip_code = models.CharField(max_length=9, blank=True, default="")
     address = models.CharField(max_length=255, blank=True, default="")
