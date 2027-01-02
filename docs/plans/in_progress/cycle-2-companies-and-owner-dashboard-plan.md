@@ -1,7 +1,7 @@
 # Plano Técnico — Ciclo 2: Prateleira de Barbearias e Dashboard Owner/Barber (`barberflow-api`)
 
 > [!NOTE]
-> **Status:** Em execução — **PR 1 concluído** na branch `feat/cycle2-company-model-and-me-memberships` (281 testes passando, 97% de cobertura total). Próximo: PR 2 (`feat/cycle2-company-public-showcase`).
+> **Status:** Em execução — **PR 1 concluído** (`main`) e **PR 2 implementado** na branch `feat/cycle2-company-public-showcase`. Próximo: PR 3 (`feat/cycle2-company-owner-update-and-openapi`).
 
 ---
 
@@ -132,7 +132,7 @@ Evoluir a `barberflow-api` em PRs pequenos e incrementais para desbloquear no fr
 
 ### Critérios Objetivos de Conclusão
 - [x] PR 1 concluído (`Company` + `validators.py` + `makemigrations` + `/me/` `memberships`).
-- [ ] PR 2 concluído (prateleira paginada + detalhe público sem N+1).
+- [x] PR 2 concluído (prateleira paginada + detalhe público sem N+1).
 - [ ] PR 3 concluído (`PATCH /companies/{company_slug}/` + ajustes OpenAPI do Bloco 4 + `VERSION = "0.3.0"`).
 - [ ] PRs 4, 5 e 6 concluídos (Bloco 2: agenda staff, serviços, expediente e equipe).
 - [ ] PR 7 concluído (Bloco 3: métricas do dashboard).
