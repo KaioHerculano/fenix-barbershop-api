@@ -47,9 +47,10 @@ nav:
           - Modularizacao de Payments Services: plans/completed/backend-payments-services-modularization-plan.md
           - Correcao OpenAPI Agendamentos e 409: plans/completed/fix-openapi-appointments-schema-plan.md
           - Higiene de Validacoes e Erros da API: plans/completed/api-validation-and-error-hygiene-plan.md
+      - In Progress:
+          - Ciclo 2 — Prateleira e Dashboard Owner/Barber: plans/in_progress/cycle-2-companies-and-owner-dashboard-plan.md
       - Backlog:
           - Etapa 10 — Roadmap de Produto: plans/backlog/etapa-10-roadmap-de-produto.md
-          - Ciclo 2 — Prateleira e Dashboard Owner/Barber: plans/backlog/cycle-2-companies-and-owner-dashboard-plan.md
 
 plugins:
   - search

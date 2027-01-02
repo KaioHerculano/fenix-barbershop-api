@@ -94,10 +94,80 @@ class AccountAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["email"], user.email)
+        self.assertEqual(response.data["memberships"], [])
         self.assertNotIn("password", response.data)
+
+    def test_user_me_returns_only_active_memberships_of_active_companies(self):
+        user = self.fake.user(full_name="Owner Multi")
+        company_b = Company.objects.create(name="Zebra Barber", slug="zebra-barber")
+        company_a = Company.objects.create(name="Alpha Barber", slug="alpha-barber")
+        inactive_company = Company.objects.create(
+            name="Inativa Barber",
+            slug="inativa-barber",
+            is_active=False,
+        )
+        company_inactive_link = Company.objects.create(
+            name="Sem Vinculo",
+            slug="sem-vinculo",
+        )
+        CompanyEmployee.objects.create(
+            user=user,
+            company=company_b,
+            role=User.Role.BARBER,
+            is_active=True,
+        )
+        CompanyEmployee.objects.create(
+            user=user,
+            company=company_a,
+            role=User.Role.OWNER,
+            is_active=True,
+        )
+        CompanyEmployee.objects.create(
+            user=user,
+            company=inactive_company,
+            role=User.Role.OWNER,
+            is_active=True,
+        )
+        CompanyEmployee.objects.create(
+            user=user,
+            company=company_inactive_link,
+            role=User.Role.BARBER,
+            is_active=False,
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.get(reverse("user_me"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["memberships"],
+            [
+                {
+                    "company_id": str(company_a.id),
+                    "company_slug": "alpha-barber",
+                    "company_name": "Alpha Barber",
+                    "role": User.Role.OWNER,
+                    "is_active": True,
+                },
+                {
+                    "company_id": str(company_b.id),
+                    "company_slug": "zebra-barber",
+                    "company_name": "Zebra Barber",
+                    "role": User.Role.BARBER,
+                    "is_active": True,
+                },
+            ],
+        )
 
     def test_user_me_updates_allowed_fields(self):
         user = self.fake.user()
+        company = Company.objects.create(name="BarberFlow", slug="barberflow-me")
+        CompanyEmployee.objects.create(
+            user=user,
+            company=company,
+            role=User.Role.OWNER,
+            is_active=True,
+        )
         self.client.force_authenticate(user=user)
 
         response = self.client.patch(
@@ -110,6 +180,10 @@ class AccountAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(user.full_name, "Nome Atualizado")
         self.assertEqual(user.phone, "65988888888")
+        self.assertEqual(len(response.data["memberships"]), 1)
+        self.assertEqual(
+            response.data["memberships"][0]["company_slug"], "barberflow-me"
+        )
 
     def test_user_me_rejects_invalid_payload_with_standard_error(self):
         user = self.fake.user()

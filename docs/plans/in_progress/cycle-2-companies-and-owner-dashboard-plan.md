@@ -1,7 +1,7 @@
 # Plano Técnico — Ciclo 2: Prateleira de Barbearias e Dashboard Owner/Barber (`barberflow-api`)
 
-> [!IMPORTANT]
-> **Escopo deste documento:** este plano é exclusivamente técnico/documental para execução futura no repositório `barberflow-api`. Nenhuma alteração de código foi feita nesta etapa.
+> [!NOTE]
+> **Status:** Em execução — **PR 1 concluído** na branch `feat/cycle2-company-model-and-me-memberships` (281 testes passando, 97% de cobertura total). Próximo: PR 2 (`feat/cycle2-company-public-showcase`).
 
 ---
 
@@ -55,7 +55,7 @@ Evoluir a `barberflow-api` em PRs pequenos e incrementais para desbloquear no fr
    | `id` | `UUIDField` | PK (`default=uuid.uuid4`, `editable=False`) | Identificador único |
    | `name` | `CharField(255)` | Obrigatório | Nome oficial da barbearia |
    | `slug` | `SlugField(100)` | `unique=True` | Slug público na URL |
-   | `description` | `TextField` | `blank=True, default=""` | Bio curta da barbearia |
+   | `description` | `TextField(max_length=500)` | `blank=True, default=""` | Bio curta da barbearia |
    | `whatsapp` | `CharField(20)` | `blank=True, default=""`, normalizado (`55` + 10–11 dígitos) | Contato comercial (`wa.me`) |
    | `zip_code` | `CharField(9)` | `blank=True, default=""`, formato `XXXXX-XXX` | CEP |
    | `address` | `CharField(255)` | `blank=True, default=""` | Logradouro/número |
@@ -131,7 +131,7 @@ Evoluir a `barberflow-api` em PRs pequenos e incrementais para desbloquear no fr
 7. **PR 7 (`feat/cycle2-owner-dashboard-summary`):** `GET /api/v1/companies/{company_slug}/dashboard/summary/`.
 
 ### Critérios Objetivos de Conclusão
-- [ ] PR 1 concluído (`Company` + `validators.py` + `makemigrations` + `/me/` `memberships`).
+- [x] PR 1 concluído (`Company` + `validators.py` + `makemigrations` + `/me/` `memberships`).
 - [ ] PR 2 concluído (prateleira paginada + detalhe público sem N+1).
 - [ ] PR 3 concluído (`PATCH /companies/{company_slug}/` + ajustes OpenAPI do Bloco 4 + `VERSION = "0.3.0"`).
 - [ ] PRs 4, 5 e 6 concluídos (Bloco 2: agenda staff, serviços, expediente e equipe).
