@@ -95,20 +95,17 @@ class Company(models.Model):
 
     def clean(self):
         errors = {}
-        try:
-            self.whatsapp = normalize_whatsapp(self.whatsapp)
-        except ValidationError as exc:
-            errors["whatsapp"] = exc.messages
+        field_validators = (
+            ("whatsapp", normalize_whatsapp),
+            ("zip_code", normalize_zip_code),
+            ("google_maps_url", validate_google_maps_url),
+        )
 
-        try:
-            self.zip_code = normalize_zip_code(self.zip_code)
-        except ValidationError as exc:
-            errors["zip_code"] = exc.messages
-
-        try:
-            self.google_maps_url = validate_google_maps_url(self.google_maps_url)
-        except ValidationError as exc:
-            errors["google_maps_url"] = exc.messages
+        for field_name, validator in field_validators:
+            try:
+                setattr(self, field_name, validator(getattr(self, field_name)))
+            except ValidationError as exc:
+                errors[field_name] = exc.messages
 
         try:
             validate_coordinates_pair(self.latitude, self.longitude)
