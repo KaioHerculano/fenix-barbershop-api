@@ -1,7 +1,10 @@
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 
 from app.schemas.errors import error_response
+from company.models import BrazilianState
 from company.serializers import (
+    CompanyPublicDetailSerializer,
+    CompanyPublicListSerializer,
     StaffInvitationAcceptResponseSerializer,
     StaffInvitationAcceptSerializer,
     StaffInvitationCreateSerializer,
@@ -22,6 +25,59 @@ token_parameter = OpenApiParameter(
     required=True,
     type=str,
     location=OpenApiParameter.PATH,
+)
+
+company_search_parameter = OpenApiParameter(
+    name="search",
+    description="Busca case-insensitive por nome, slug ou bairro da barbearia.",
+    required=False,
+    type=str,
+    location=OpenApiParameter.QUERY,
+)
+
+company_state_parameter = OpenApiParameter(
+    name="state",
+    description="Filtra barbearias pela UF (ex: SP, RJ).",
+    required=False,
+    type=str,
+    enum=BrazilianState.values,
+    location=OpenApiParameter.QUERY,
+)
+
+company_city_parameter = OpenApiParameter(
+    name="city",
+    description="Filtra barbearias por cidade (busca parcial case-insensitive).",
+    required=False,
+    type=str,
+    location=OpenApiParameter.QUERY,
+)
+
+company_public_list_schema = extend_schema(
+    tags=["Empresas"],
+    summary="Listar barbearias ativas",
+    description=(
+        "Retorna a prateleira publica paginada de barbearias ativas, "
+        "com filtros opcionais por busca, UF e cidade."
+    ),
+    parameters=[
+        company_search_parameter,
+        company_state_parameter,
+        company_city_parameter,
+    ],
+    responses={200: CompanyPublicListSerializer(many=True)},
+    auth=[],
+)
+
+company_public_detail_schema = extend_schema(
+    tags=["Empresas"],
+    summary="Detalhar barbearia publica",
+    description="Retorna os dados publicos de uma barbearia ativa pelo slug.",
+    parameters=[company_slug_parameter],
+    responses={
+        200: CompanyPublicDetailSerializer,
+        404: error_response("Empresa nao encontrada."),
+    },
+    auth=[],
 )
 
 staff_invitation_create_schema = extend_schema(

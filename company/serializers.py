@@ -4,7 +4,7 @@ from django.conf import settings
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from company.models import StaffInvitation
+from company.models import Company, StaffInvitation
 from notifications.emails import frontend_url
 from services.models import Service
 
@@ -81,3 +81,35 @@ class StaffInvitationAcceptResponseSerializer(serializers.Serializer):
     company_slug = serializers.CharField()
     role = serializers.CharField()
     is_active = serializers.BooleanField()
+
+
+class CompanyPublicListSerializer(serializers.ModelSerializer):
+    services_count = serializers.IntegerField(read_only=True)
+    barbers_count = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Company
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "description",
+            "whatsapp",
+            "zip_code",
+            "address",
+            "neighborhood",
+            "city",
+            "state",
+            "google_maps_url",
+            "latitude",
+            "longitude",
+            "services_count",
+            "barbers_count",
+        ]
+        read_only_fields = fields
+
+
+class CompanyPublicDetailSerializer(CompanyPublicListSerializer):
+    class Meta(CompanyPublicListSerializer.Meta):
+        fields = [*CompanyPublicListSerializer.Meta.fields, "google_place_id"]
+        read_only_fields = fields

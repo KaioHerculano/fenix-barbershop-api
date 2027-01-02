@@ -1,17 +1,24 @@
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.generics import ListAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from app.schemas.company import (
+    company_public_detail_schema,
+    company_public_list_schema,
     staff_invitation_accept_schema,
     staff_invitation_create_schema,
     staff_invitation_detail_schema,
 )
 from company.models import Company, StaffInvitation
+from company.pagination import CompanyPagination
+from company.selectors import get_public_company, list_public_companies
 from company.serializers import (
+    CompanyPublicDetailSerializer,
+    CompanyPublicListSerializer,
     StaffInvitationAcceptResponseSerializer,
     StaffInvitationAcceptSerializer,
     StaffInvitationCreateSerializer,
@@ -23,6 +30,34 @@ from company.services import (
     get_invitation_by_token,
     user_is_company_owner,
 )
+
+
+class CompanyPublicListView(ListAPIView):
+    serializer_class = CompanyPublicListSerializer
+    pagination_class = CompanyPagination
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get_queryset(self):
+        return list_public_companies(
+            search=self.request.query_params.get("search", ""),
+            state=self.request.query_params.get("state", ""),
+            city=self.request.query_params.get("city", ""),
+        )
+
+    @company_public_list_schema
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+
+class CompanyPublicDetailView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @company_public_detail_schema
+    def get(self, request, company_slug):
+        company = get_public_company(company_slug)
+        return Response(CompanyPublicDetailSerializer(company).data)
 
 
 class StaffInvitationCreateView(APIView):

@@ -22,12 +22,14 @@ class FakeData:
             password=self.password(),
         )
 
-    def company(self):
+    def company(self, **kwargs):
         value = get_random_string(8).lower()
-        return Company.objects.create(
-            name=f"Barbearia {value}",
-            slug=f"barbearia-{value}",
-        )
+        defaults = {
+            "name": f"Barbearia {value}",
+            "slug": f"barbearia-{value}",
+        }
+        defaults.update(kwargs)
+        return Company.objects.create(**defaults)
 
     def owner(self, company):
         user = self.user()
@@ -39,12 +41,26 @@ class FakeData:
         )
         return user
 
-    def service(self, company):
-        value = get_random_string(8)
-        return Service.objects.create(
+    def barber(self, company, is_active=True, user_is_active=True):
+        user = self.user()
+        if not user_is_active:
+            user.is_active = False
+            user.save(update_fields=["is_active"])
+        return CompanyEmployee.objects.create(
+            user=user,
             company=company,
-            name=f"Servico {value}",
-            price=Decimal("50.00"),
-            duration_minutes=30,
-            is_active=True,
+            role=User.Role.BARBER,
+            is_active=is_active,
         )
+
+    def service(self, company, **kwargs):
+        value = get_random_string(8)
+        defaults = {
+            "company": company,
+            "name": f"Servico {value}",
+            "price": Decimal("50.00"),
+            "duration_minutes": 30,
+            "is_active": True,
+        }
+        defaults.update(kwargs)
+        return Service.objects.create(**defaults)
