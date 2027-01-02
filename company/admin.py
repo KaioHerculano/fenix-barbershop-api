@@ -5,9 +5,18 @@ from company.models import Company, CompanyEmployee, StaffInvitation
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
-    list_display = ("id", "name", "slug", "phone", "is_active", "created_at")
-    search_fields = ("name", "slug", "phone")
-    list_filter = ("is_active", "created_at")
+    list_display = (
+        "id",
+        "name",
+        "slug",
+        "whatsapp",
+        "city",
+        "state",
+        "is_active",
+        "created_at",
+    )
+    search_fields = ("name", "slug", "whatsapp", "city", "neighborhood")
+    list_filter = ("is_active", "state", "created_at")
     ordering = ("name",)
     readonly_fields = ("id", "created_at", "updated_at")
 
