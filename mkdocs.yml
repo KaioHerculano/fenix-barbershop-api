@@ -47,6 +47,7 @@ nav:
           - Modularizacao de Payments Services: plans/completed/backend-payments-services-modularization-plan.md
           - Correcao OpenAPI Agendamentos e 409: plans/completed/fix-openapi-appointments-schema-plan.md
           - Higiene de Validacoes e Erros da API: plans/completed/api-validation-and-error-hygiene-plan.md
+          - Migracao para Ruff e CI Docker: plans/completed/chore-ruff-and-docker-ci-plan.md
       - In Progress:
           - Ciclo 2 — Prateleira e Dashboard Owner/Barber: plans/in_progress/cycle-2-companies-and-owner-dashboard-plan.md
       - Backlog:

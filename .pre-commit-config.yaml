@@ -24,21 +24,11 @@ repos:
     -   id: trailing-whitespace
         fail_fast: true
 
-  - repo: https://github.com/psf/black
-    rev: 24.3.0
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.2
     hooks:
-    -   id: black
+    -   id: ruff
+        args: [--fix]
         fail_fast: true
-
-  - repo: https://github.com/PyCQA/flake8
-    rev: 7.0.0
-    hooks:
-    -   id: flake8
+    -   id: ruff-format
         fail_fast: true
-
-  - repo: https://github.com/pycqa/isort
-    rev: 5.13.2
-    hooks:
-    -   id: isort
-        fail_fast: true
-        args: ["--profile", "black", "--filter-files"]
