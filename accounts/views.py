@@ -1,3 +1,4 @@
+from django.db.models import Prefetch
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -5,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from accounts.models import User
 from accounts.serializers import (
     CustomerRegistrationSerializer,
     OwnerRegistrationSerializer,
@@ -24,6 +26,7 @@ from app.schemas.accounts import (
     user_me_retrieve_schema,
     user_me_update_schema,
 )
+from company.models import CompanyEmployee
 
 
 class LoginView(TokenObtainPairView):
@@ -74,9 +77,24 @@ class CustomerRegistrationView(APIView):
 class UserMeView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def _get_user_with_memberships(self, user_id):
+        return User.objects.prefetch_related(
+            Prefetch(
+                "memberships",
+                queryset=CompanyEmployee.objects.filter(
+                    is_active=True,
+                    company__is_active=True,
+                )
+                .select_related("company")
+                .order_by("company__name"),
+                to_attr="_active_memberships",
+            )
+        ).get(id=user_id)
+
     @user_me_retrieve_schema
     def get(self, request):
-        serializer = UserMeSerializer(request.user)
+        user = self._get_user_with_memberships(request.user.id)
+        serializer = UserMeSerializer(user)
         return Response(serializer.data)
 
     @user_me_update_schema
@@ -86,7 +104,8 @@ class UserMeView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(serializer.data)
+        user = self._get_user_with_memberships(request.user.id)
+        return Response(UserMeSerializer(user).data)
 
 
 class PasswordResetRequestView(APIView):

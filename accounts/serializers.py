@@ -1,6 +1,7 @@
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import User
@@ -81,10 +82,42 @@ class CustomerRegistrationSerializer(serializers.Serializer):
         return data
 
 
+class UserMembershipSerializer(serializers.ModelSerializer):
+    company_id = serializers.UUIDField(source="company.id", read_only=True)
+    company_slug = serializers.SlugField(source="company.slug", read_only=True)
+    company_name = serializers.CharField(source="company.name", read_only=True)
+
+    class Meta:
+        model = CompanyEmployee
+        fields = [
+            "company_id",
+            "company_slug",
+            "company_name",
+            "role",
+            "is_active",
+        ]
+
+
 class UserMeSerializer(serializers.ModelSerializer):
+    memberships = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "email", "full_name", "phone"]
+        fields = ["id", "email", "full_name", "phone", "memberships"]
+
+    @extend_schema_field(UserMembershipSerializer(many=True))
+    def get_memberships(self, obj):
+        memberships = getattr(obj, "_active_memberships", None)
+        if memberships is None:
+            memberships = (
+                obj.memberships.filter(
+                    is_active=True,
+                    company__is_active=True,
+                )
+                .select_related("company")
+                .order_by("company__name")
+            )
+        return UserMembershipSerializer(memberships, many=True).data
 
 
 class UserMeUpdateSerializer(serializers.ModelSerializer):
