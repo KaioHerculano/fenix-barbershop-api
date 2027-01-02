@@ -1,3 +1,4 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import override_settings
@@ -6,7 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
-from company.models import CompanyEmployee
+from company.models import BrazilianState, CompanyEmployee
 from company.services import create_staff_invitation
 from company.tests.factories import FakeData
 
@@ -200,3 +201,197 @@ class StaffInvitationAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class CompanyPublicShowcaseAPITests(APITestCase):
+    def setUp(self):
+        self.fake = FakeData()
+
+    def list_url(self):
+        return reverse("company-public-list")
+
+    def detail_url(self, company_slug):
+        return reverse(
+            "company-public-detail",
+            kwargs={"company_slug": company_slug},
+        )
+
+    def test_public_list_returns_only_active_companies_paginated_and_ordered(self):
+        alpha = self.fake.company(
+            name="Alpha Barber",
+            slug="alpha-barber",
+            description="Cortes classicos",
+            whatsapp="5511999998888",
+            zip_code="01310-100",
+            address="Av. Paulista, 1000",
+            neighborhood="Bela Vista",
+            city="Sao Paulo",
+            state=BrazilianState.SP,
+            google_place_id="ChIJalpha123",
+            google_maps_url="https://maps.app.goo.gl/alpha123",
+            latitude=Decimal("-23.561414"),
+            longitude=Decimal("-46.655881"),
+        )
+        beta = self.fake.company(name="Beta Barber", slug="beta-barber")
+        self.fake.company(
+            name="Inativa Barber",
+            slug="inativa-barber",
+            is_active=False,
+        )
+        self.fake.owner(alpha)
+
+        response = self.client.get(self.list_url())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 2)
+        self.assertIsNone(response.data["next"])
+        self.assertIsNone(response.data["previous"])
+        results = response.data["results"]
+        self.assertEqual([item["slug"] for item in results], [alpha.slug, beta.slug])
+
+        first = results[0]
+        self.assertEqual(first["zip_code"], "01310-100")
+        self.assertEqual(first["whatsapp"], "5511999998888")
+        self.assertEqual(first["state"], BrazilianState.SP)
+        self.assertNotIn("google_place_id", first)
+        self.assertNotIn("owner", first)
+        self.assertNotIn("email", first)
+
+    def test_public_list_pagination_default_custom_and_max_page_size(self):
+        for index in range(15):
+            self.fake.company(
+                name=f"Barber {index:02d}",
+                slug=f"barber-{index:02d}",
+            )
+
+        default_resp = self.client.get(self.list_url())
+        self.assertEqual(default_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(default_resp.data["count"], 15)
+        self.assertEqual(len(default_resp.data["results"]), 12)
+        self.assertIsNotNone(default_resp.data["next"])
+
+        custom_resp = self.client.get(self.list_url(), {"page_size": 5, "page": 2})
+        self.assertEqual(custom_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(custom_resp.data["results"]), 5)
+        self.assertEqual(custom_resp.data["results"][0]["slug"], "barber-05")
+
+        capped_resp = self.client.get(self.list_url(), {"page_size": 100})
+        self.assertEqual(capped_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(capped_resp.data["results"]), 15)
+
+    def test_public_list_filters_by_search_state_and_city(self):
+        sp_centro = self.fake.company(
+            name="Fenix Centro",
+            slug="fenix-centro",
+            neighborhood="Republica",
+            city="Sao Paulo",
+            state=BrazilianState.SP,
+        )
+        sp_campinas = self.fake.company(
+            name="Corte Real",
+            slug="corte-real-cps",
+            neighborhood="Cambui",
+            city="Campinas",
+            state=BrazilianState.SP,
+        )
+        self.fake.company(
+            name="Carioca Club",
+            slug="carioca-club",
+            neighborhood="Copacabana",
+            city="Rio de Janeiro",
+            state=BrazilianState.RJ,
+        )
+
+        by_name = self.client.get(self.list_url(), {"search": "fenix"})
+        self.assertEqual(
+            [item["slug"] for item in by_name.data["results"]],
+            [sp_centro.slug],
+        )
+
+        by_slug = self.client.get(self.list_url(), {"search": "real-cps"})
+        self.assertEqual(
+            [item["slug"] for item in by_slug.data["results"]],
+            [sp_campinas.slug],
+        )
+
+        by_neighborhood = self.client.get(self.list_url(), {"search": "cambui"})
+        self.assertEqual(
+            [item["slug"] for item in by_neighborhood.data["results"]],
+            [sp_campinas.slug],
+        )
+
+        by_state_and_city = self.client.get(
+            self.list_url(),
+            {"state": "sp", "city": "paulo"},
+        )
+        self.assertEqual(
+            [item["slug"] for item in by_state_and_city.data["results"]],
+            [sp_centro.slug],
+        )
+
+    def test_public_list_and_detail_compute_active_counts_without_cross_product(
+        self,
+    ):
+        company = self.fake.company(
+            name="Studio Contagem",
+            slug="studio-contagem",
+            google_place_id="ChIJcount123",
+        )
+        self.fake.owner(company)
+        self.fake.service(company, is_active=True)
+        self.fake.service(company, is_active=True)
+        self.fake.service(company, is_active=False)
+        self.fake.barber(company, is_active=True, user_is_active=True)
+        self.fake.barber(company, is_active=True, user_is_active=True)
+        self.fake.barber(company, is_active=False, user_is_active=True)
+        self.fake.barber(company, is_active=True, user_is_active=False)
+
+        list_resp = self.client.get(self.list_url())
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_resp.data["results"][0]["services_count"], 2)
+        self.assertEqual(list_resp.data["results"][0]["barbers_count"], 2)
+
+        detail_resp = self.client.get(self.detail_url(company.slug))
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_resp.data["services_count"], 2)
+        self.assertEqual(detail_resp.data["barbers_count"], 2)
+        self.assertEqual(detail_resp.data["google_place_id"], "ChIJcount123")
+
+    def test_public_detail_returns_404_for_inactive_or_nonexistent_company(self):
+        inactive = self.fake.company(slug="empresa-inativa", is_active=False)
+
+        inactive_resp = self.client.get(self.detail_url(inactive.slug))
+        missing_resp = self.client.get(self.detail_url("nao-existe"))
+
+        self.assertEqual(inactive_resp.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(missing_resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_openapi_schema_documents_public_company_endpoints(self):
+        response = self.client.get("/api/schema/", {"format": "json"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        paths = response.data["paths"]
+
+        list_op = paths["/api/v1/companies/"]["get"]
+        list_param_names = {param["name"] for param in list_op["parameters"]}
+        self.assertTrue(
+            {"search", "state", "city", "page", "page_size"}.issubset(
+                list_param_names
+            )
+        )
+        list_200_ref = list_op["responses"]["200"]["content"]["application/json"][
+            "schema"
+        ]["$ref"]
+        self.assertEqual(
+            list_200_ref,
+            "#/components/schemas/PaginatedCompanyPublicListList",
+        )
+
+        detail_op = paths["/api/v1/companies/{company_slug}/"]["get"]
+        self.assertIn("200", detail_op["responses"])
+        self.assertIn("404", detail_op["responses"])
+        detail_schema = response.data["components"]["schemas"][
+            "CompanyPublicDetail"
+        ]
+        self.assertIn("google_place_id", detail_schema["properties"])
+        self.assertIn("zip_code", detail_schema["properties"])
